@@ -95,7 +95,7 @@ def upgrade() -> None:
         op.add_column(table, sa.Column("company_id", sa.String(length=36), nullable=True))
         op.create_index(f"ix_{table}_company_id", table, ["company_id"])
         if has_rows is not None and table != "templates":
-            op.execute(
+            bind.execute(
                 sa.text(f"UPDATE {table} SET company_id = :id WHERE company_id IS NULL"),
                 {"id": DEFAULT_COMPANY_ID},
             )
