@@ -33,7 +33,7 @@ export default function EmployeesPage() {
   const [newEmail, setNewEmail] = React.useState("");
   const [newJobTitle, setNewJobTitle] = React.useState("");
   const [newDeptId, setNewDeptId] = React.useState("");
-  const [newSalary, setNewSalary] = React.useState("95000");
+  const [newSalary, setNewSalary] = React.useState("7500000");
 
   const loadData = React.useCallback(async () => {
     try {
@@ -67,6 +67,7 @@ export default function EmployeesPage() {
         jobTitle: newJobTitle,
         departmentId: newDeptId || null,
         salary: Number(newSalary) || null,
+        currency: "NGN",
         employmentStatus: "active",
         employmentType: "full_time",
       });
@@ -326,13 +327,13 @@ export default function EmployeesPage() {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-ink">Annual Base Salary (USD)</label>
+                <label className="text-xs font-medium text-ink">Annual Base Salary (₦ NGN)</label>
                 <input
                   type="number"
                   value={newSalary}
                   onChange={(e) => setNewSalary(e.target.value)}
                   className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
-                  placeholder="100000"
+                  placeholder="7500000"
                 />
               </div>
 

@@ -39,13 +39,13 @@ export default function RecruitmentPage() {
   // Create Job Modal state
   const [showJobModal, setShowJobModal] = React.useState(false);
   const [jobTitle, setJobTitle] = React.useState("");
-  const [jobLocation, setJobLocation] = React.useState("Remote");
-  const [jobSalaryRange, setJobSalaryRange] = React.useState("$100k - $130k");
+  const [jobLocation, setJobLocation] = React.useState("Remote / Lagos");
+  const [jobSalaryRange, setJobSalaryRange] = React.useState("₦8,000,000 - ₦12,000,000");
   const [jobDescription, setJobDescription] = React.useState("");
 
   // Offer Letter Generation Modal State
   const [offerCandidate, setOfferCandidate] = React.useState<Candidate | null>(null);
-  const [offerSalary, setOfferSalary] = React.useState("115000");
+  const [offerSalary, setOfferSalary] = React.useState("10000000");
   const [offerStartDate, setOfferStartDate] = React.useState("2026-12-01");
   const [offerGenerating, setOfferGenerating] = React.useState(false);
 
@@ -110,7 +110,7 @@ export default function RecruitmentPage() {
         candidateId: offerCandidate.id,
         jobPostingId: currentApp?.jobPostingId || null,
         salary: Number(offerSalary),
-        currency: "USD",
+        currency: "NGN",
         startDate: offerStartDate,
         jobTitle: jobTitleToUse,
       });
@@ -267,14 +267,14 @@ export default function RecruitmentPage() {
 
             <form onSubmit={handleGenerateOffer} className="mt-5 space-y-4">
               <div>
-                <label className="text-xs font-medium text-ink">Annual Base Salary (USD)</label>
+                <label className="text-xs font-medium text-ink">Annual Base Salary (NGN)</label>
                 <input
                   required
                   type="number"
                   value={offerSalary}
                   onChange={(e) => setOfferSalary(e.target.value)}
                   className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
-                  placeholder="120000"
+                  placeholder="10000000"
                 />
               </div>
 
@@ -338,12 +338,12 @@ export default function RecruitmentPage() {
                 />
               </div>
               <div>
-                <label className="text-xs font-medium text-ink">Salary Range</label>
+                <label className="text-xs font-medium text-ink">Salary Range (₦)</label>
                 <input
                   value={jobSalaryRange}
                   onChange={(e) => setJobSalaryRange(e.target.value)}
                   className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
-                  placeholder="$110,000 - $140,000"
+                  placeholder="₦8,000,000 - ₦12,000,000"
                 />
               </div>
               <div>
