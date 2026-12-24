@@ -19,10 +19,22 @@ type AuthContextValue = {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (email: string, password: string, name: string) => Promise<User>;
+  register: (
+    email: string,
+    password: string,
+    name: string,
+    companyName: string,
+  ) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
+
+export function homePath(user: User): string {
+  if (user.role === "super_admin") return "/platform";
+  if (user.company?.status === "suspended") return "/suspended";
+  if (user.company?.status === "pending") return "/pending";
+  return "/dashboard";
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -73,10 +85,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (email: string, password: string, name: string) => {
+    async (email: string, password: string, name: string, companyName: string) => {
       const next = await api<User>("/api/auth/register", {
         method: "POST",
-        body: JSON.stringify({ email, password, name }),
+        body: JSON.stringify({ email, password, name, companyName }),
       });
       setUser(next);
       return next;

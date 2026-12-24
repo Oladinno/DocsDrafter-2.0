@@ -57,11 +57,18 @@ def _client() -> tuple[TestClient, dict[str, str]]:
     # Register a dedicated user.
     reg = client.post(
         "/api/auth/register",
-        json={"email": "import@example.com", "password": "correct-horse-battery", "name": "Imported"},
+        json={
+            "email": "import@example.com",
+            "password": "correct-horse-battery",
+            "name": "Imported",
+            "companyName": "Import Labs",
+        },
         headers={"X-CSRF-Token": csrf},
     )
     if reg.status_code == 201:
-        # Register already logged in and set session + csrf cookies!
+        from tests.conftest import activate_company
+
+        activate_company("import@example.com")
         cookies = {k: v for k, v in client.cookies.items()}
         if client.cookies.get("dd_csrf"):
             cookies["csrfToken"] = client.cookies.get("dd_csrf")

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_documents
 from app.models import Document, DocumentVersion, Export, User
 from app.schemas import ExportCreateIn, ExportListOut, ExportOut
 from app.routes.documents import _latest_version, snapshot_version
@@ -17,7 +17,11 @@ from app.services.storage import get_storage
 from app.workers.dispatch import dispatch
 from app.workers.tasks import EXPORT_TASK
 
-router = APIRouter(prefix="/api", tags=["exports"], dependencies=[Depends(require_csrf)])
+router = APIRouter(
+    prefix="/api",
+    tags=["exports"],
+    dependencies=[Depends(require_csrf), Depends(require_documents)],
+)
 
 
 def _to_out(export: Export) -> ExportOut:
@@ -28,14 +32,17 @@ def _to_out(export: Export) -> ExportOut:
 
 def _owned_export(db: Session, export_id: str, user: User) -> Export:
     export = db.get(Export, export_id)
-    if export is None or export.owner_id != user.id:
+    if export is None:
+        raise HTTPException(status_code=404, detail="Export not found")
+    document = db.get(Document, export.document_id)
+    if document is None or document.company_id != user.company_id:
         raise HTTPException(status_code=404, detail="Export not found")
     return export
 
 
 def _owned_document(db: Session, document_id: str, user: User) -> Document:
     document = db.get(Document, document_id)
-    if document is None or document.owner_id != user.id:
+    if document is None or document.company_id != user.company_id:
         raise HTTPException(status_code=404, detail="Document not found")
     return document
 

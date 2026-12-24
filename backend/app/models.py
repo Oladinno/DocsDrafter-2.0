@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -34,6 +35,30 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
+class Company(Base):
+    """A tenant workspace. Public registration starts as pending."""
+
+    __tablename__ = "companies"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(160))
+    slug: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    contact_email: Mapped[str] = mapped_column(String(320), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    address: Mapped[str] = mapped_column(Text, default="")
+    industry: Mapped[str] = mapped_column(String(80), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    employees_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    recruitment_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    documents_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    users: Mapped[list[User]] = relationship(back_populates="company")
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -41,9 +66,15 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120), default="")
-    role: Mapped[str] = mapped_column(String(30), default="admin", index=True)  # admin | hr_admin | recruiter | manager | employee
+    # super_admin | company_admin | hr_admin | recruiter | manager | employee
+    role: Mapped[str] = mapped_column(String(30), default="company_admin", index=True)
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+    company: Mapped[Company | None] = relationship(back_populates="users")
     sessions: Mapped[list[AuthSession]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
@@ -85,6 +116,9 @@ class Template(Base):
     owner_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     # Document structure (block JSON) with {{placeholder}} markers.
     structure: Mapped[dict[str, Any]] = mapped_column(JSON)
     # Field definitions the UI renders when starting from this template.
@@ -120,6 +154,9 @@ class Document(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     owner_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
     )
     template_id: Mapped[str | None] = mapped_column(
         ForeignKey("templates.id", ondelete="SET NULL"), nullable=True
@@ -233,10 +270,17 @@ Index("ix_exports_document_status", Export.document_id, Export.status)
 
 class Department(Base):
     __tablename__ = "departments"
+    __table_args__ = (
+        UniqueConstraint("company_id", "name", name="uq_department_company_name"),
+        UniqueConstraint("company_id", "code", name="uq_department_company_code"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
-    code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(100), index=True)
+    code: Mapped[str] = mapped_column(String(20), index=True)
     description: Mapped[str] = mapped_column(Text, default="")
     manager_id: Mapped[str | None] = mapped_column(
         String(36), nullable=True
@@ -253,15 +297,22 @@ class Department(Base):
 
 class Employee(Base):
     __tablename__ = "employees"
+    __table_args__ = (
+        UniqueConstraint("company_id", "employee_code", name="uq_employee_company_code"),
+        UniqueConstraint("company_id", "email", name="uq_employee_company_email"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), unique=True, nullable=True
     )
-    employee_code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    employee_code: Mapped[str] = mapped_column(String(30), index=True)
     first_name: Mapped[str] = mapped_column(String(60))
     last_name: Mapped[str] = mapped_column(String(60))
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     job_title: Mapped[str] = mapped_column(String(100))
     department_id: Mapped[str | None] = mapped_column(
@@ -305,6 +356,9 @@ class JobPosting(Base):
     __tablename__ = "job_postings"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
     title: Mapped[str] = mapped_column(String(150), index=True)
     department_id: Mapped[str | None] = mapped_column(
         ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
@@ -330,6 +384,9 @@ class Candidate(Base):
     __tablename__ = "candidates"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
     first_name: Mapped[str] = mapped_column(String(60))
     last_name: Mapped[str] = mapped_column(String(60))
     email: Mapped[str] = mapped_column(String(320), index=True)
@@ -374,3 +431,21 @@ class CandidateApplication(Base):
     candidate: Mapped[Candidate] = relationship(back_populates="applications")
     job_posting: Mapped[JobPosting] = relationship(back_populates="applications")
     offer_document: Mapped[Document | None] = relationship(foreign_keys=[offer_document_id])
+
+
+class AuditEvent(Base):
+    """Platform and company actions a super admin can review."""
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    actor_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    action: Mapped[str] = mapped_column(String(60))
+    entity_type: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

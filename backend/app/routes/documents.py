@@ -10,8 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
-from app.models import Document, DocumentVersion, Export, Template, User
+from app.deps import get_current_user, require_csrf, require_documents
+from app.tenancy import same_company
+from app.models import Candidate, Document, DocumentVersion, Employee, Export, Template, User
 from app.schemas import (
     DocumentCreateIn,
     DocumentListOut,
@@ -32,7 +33,9 @@ from app.services.content import (
 )
 
 router = APIRouter(
-    prefix="/api/documents", tags=["documents"], dependencies=[Depends(require_csrf)]
+    prefix="/api/documents",
+    tags=["documents"],
+    dependencies=[Depends(require_csrf), Depends(require_documents)],
 )
 
 MAX_CONTENT_WORDS = 200_000
@@ -40,8 +43,7 @@ MAX_CONTENT_WORDS = 200_000
 
 def _get_owned(db: Session, document_id: str, user: User) -> Document:
     document = db.get(Document, document_id)
-    if document is None or document.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Document not found")
+    same_company(document, user.company_id or "", "Document")
     return document
 
 
@@ -106,11 +108,11 @@ def _version_count(db: Session, document_id: str) -> int:
     return len(rows)
 
 
-def _version_counts(db: Session, owner_id: str) -> dict[str, int]:
+def _version_counts(db: Session, company_id: str) -> dict[str, int]:
     rows = db.execute(
         select(DocumentVersion.document_id)
         .join(Document, Document.id == DocumentVersion.document_id)
-        .where(Document.owner_id == owner_id)
+        .where(Document.company_id == company_id)
     ).all()
     counts: dict[str, int] = {}
     for (doc_id,) in rows:
@@ -165,7 +167,7 @@ def list_documents(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentListOut:
-    stmt = select(Document).where(Document.owner_id == user.id)
+    stmt = select(Document).where(Document.company_id == user.company_id)
     if status:
         stmt = stmt.where(Document.status == status)
     documents = db.scalars(stmt.order_by(Document.updated_at.desc())).all()
@@ -185,7 +187,7 @@ def list_documents(
                 continue
         documents = matched
 
-    counts = _version_counts(db, user.id)
+    counts = _version_counts(db, user.company_id or "")
     items = [_summary(d, counts.get(d.id, 0)) for d in documents]
     return DocumentListOut(items=items, total=len(items))
 
@@ -199,7 +201,9 @@ def create_document(
     template: Template | None = None
     if payload.template_id:
         template = db.get(Template, payload.template_id)
-        if template is None or (not template.is_builtin and template.owner_id != user.id):
+        if template is None or (
+            not template.is_builtin and template.company_id != user.company_id
+        ):
             raise HTTPException(status_code=404, detail="Template not found")
         content = fill_placeholders(_parse(template.structure), payload.source or {})
         source = dict(payload.source or {})
@@ -209,8 +213,14 @@ def create_document(
         source = dict(payload.source or {})
         title = payload.title.strip() or "Untitled document"
 
+    if payload.employee_id:
+        same_company(db.get(Employee, payload.employee_id), user.company_id or "", "Employee")
+    if payload.candidate_id:
+        same_company(db.get(Candidate, payload.candidate_id), user.company_id or "", "Candidate")
+
     document = Document(
         owner_id=user.id,
+        company_id=user.company_id,
         template_id=template.id if template else None,
         employee_id=payload.employee_id,
         candidate_id=payload.candidate_id,
@@ -269,8 +279,16 @@ def update_document(
     if data.get("document_type") is not None:
         document.document_type = data["document_type"][:50]
     if "employee_id" in data:
+        if data["employee_id"]:
+            same_company(
+                db.get(Employee, data["employee_id"]), user.company_id or "", "Employee"
+            )
         document.employee_id = data["employee_id"]
     if "candidate_id" in data:
+        if data["candidate_id"]:
+            same_company(
+                db.get(Candidate, data["candidate_id"]), user.company_id or "", "Candidate"
+            )
         document.candidate_id = data["candidate_id"]
     if data.get("source") is not None:
         document.source = dict(data["source"] or {})

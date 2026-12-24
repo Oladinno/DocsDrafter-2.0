@@ -9,7 +9,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_employees
+from app.tenancy import same_company
 from app.models import Department, Document, Employee, User
 from app.schemas import (
     DocumentSummaryOut,
@@ -23,7 +24,7 @@ from app.schemas import (
 router = APIRouter(
     prefix="/api/employees",
     tags=["employees"],
-    dependencies=[Depends(require_csrf)],
+    dependencies=[Depends(require_csrf), Depends(require_employees)],
 )
 
 
@@ -59,7 +60,7 @@ def list_employees(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EmployeeListOut:
-    stmt = select(Employee)
+    stmt = select(Employee).where(Employee.company_id == user.company_id)
 
     if query:
         term = f"%{query.strip()}%"
@@ -94,11 +95,17 @@ def create_employee(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EmployeeDetailOut:
-    # Check for duplicate code or email
+    if payload.department_id:
+        same_company(
+            db.get(Department, payload.department_id), user.company_id or "", "Department"
+        )
+    if payload.manager_id:
+        same_company(db.get(Employee, payload.manager_id), user.company_id or "", "Manager")
     existing = db.scalar(
         select(Employee).where(
+            Employee.company_id == user.company_id,
             (Employee.employee_code == payload.employee_code)
-            | (Employee.email == payload.email)
+            | (Employee.email == payload.email),
         )
     )
     if existing:
@@ -108,6 +115,7 @@ def create_employee(
         )
 
     emp = Employee(
+        company_id=user.company_id,
         employee_code=payload.employee_code.strip(),
         first_name=payload.first_name.strip(),
         last_name=payload.last_name.strip(),
@@ -148,8 +156,7 @@ def get_employee(
     db: Session = Depends(get_db),
 ) -> EmployeeDetailOut:
     emp = db.get(Employee, employee_id)
-    if not emp:
-        raise HTTPException(status_code=404, detail="Employee not found")
+    same_company(emp, user.company_id or "", "Employee")
 
     doc_count = db.scalar(
         select(func.count(Document.id)).where(Document.employee_id == emp.id)
@@ -175,10 +182,15 @@ def update_employee(
     db: Session = Depends(get_db),
 ) -> EmployeeDetailOut:
     emp = db.get(Employee, employee_id)
-    if not emp:
-        raise HTTPException(status_code=404, detail="Employee not found")
+    same_company(emp, user.company_id or "", "Employee")
 
     data = payload.model_dump(exclude_unset=True)
+    if data.get("department_id"):
+        same_company(
+            db.get(Department, data["department_id"]), user.company_id or "", "Department"
+        )
+    if data.get("manager_id"):
+        same_company(db.get(Employee, data["manager_id"]), user.company_id or "", "Manager")
     for field, val in data.items():
         if field in ("first_name", "last_name", "job_title", "employee_code") and val:
             setattr(emp, field, val.strip())
@@ -214,8 +226,7 @@ def get_employee_documents(
 ) -> list[DocumentSummaryOut]:
     """Retrieve all personnel and contract documents linked to an employee."""
     emp = db.get(Employee, employee_id)
-    if not emp:
-        raise HTTPException(status_code=404, detail="Employee not found")
+    same_company(emp, user.company_id or "", "Employee")
 
     docs = db.scalars(
         select(Document)
@@ -249,8 +260,7 @@ def delete_employee(
     db: Session = Depends(get_db),
 ) -> None:
     emp = db.get(Employee, employee_id)
-    if not emp:
-        raise HTTPException(status_code=404, detail="Employee not found")
+    same_company(emp, user.company_id or "", "Employee")
 
     db.delete(emp)
     db.commit()

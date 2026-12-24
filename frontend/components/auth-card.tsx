@@ -7,7 +7,7 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
-import { useAuth } from "@/lib/auth";
+import { homePath, useAuth } from "@/lib/auth";
 
 export function AuthCard({
   mode,
@@ -19,11 +19,12 @@ export function AuthCard({
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [name, setName] = React.useState("");
+  const [companyName, setCompanyName] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
-    if (!loading && user) router.replace("/dashboard");
+    if (!loading && user) router.replace(homePath(user));
   }, [loading, user, router]);
 
   const isLogin = mode === "login";
@@ -33,9 +34,10 @@ export function AuthCard({
     setError(null);
     setBusy(true);
     try {
-      if (isLogin) await login(email, password);
-      else await register(email, password, name);
-      router.replace("/dashboard");
+      const next = isLogin
+        ? await login(email, password)
+        : await register(email, password, name, companyName);
+      router.replace(homePath(next));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -51,12 +53,12 @@ export function AuthCard({
             <Sparkles size={18} />
           </span>
           <h1 className="mt-3 font-display text-[28px] font-semibold leading-9 tracking-tight text-ink">
-            {isLogin ? "Sign in to DocsDrafter" : "Create your workspace"}
+            {isLogin ? "Sign in to DocsDrafter" : "Register your company"}
           </h1>
           <p className="mt-1 text-[14px] text-muted">
             {isLogin
-              ? "Draft, refine, version and export documents."
-              : "Start from a template or describe what you need."}
+              ? "Open your company workspace."
+              : "Create a workspace. A platform admin approves it before HR tools unlock."}
           </p>
         </div>
 
@@ -66,14 +68,26 @@ export function AuthCard({
         >
           <div className="space-y-4">
             {!isLogin ? (
-              <Field label="Name">
-                <Input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Ada Lovelace"
-                  autoComplete="name"
-                />
-              </Field>
+              <>
+                <Field label="Company name">
+                  <Input
+                    required
+                    minLength={2}
+                    value={companyName}
+                    onChange={(event) => setCompanyName(event.target.value)}
+                    placeholder="Northwind Labs"
+                    autoComplete="organization"
+                  />
+                </Field>
+                <Field label="Your name">
+                  <Input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Ada Lovelace"
+                    autoComplete="name"
+                  />
+                </Field>
+              </>
             ) : null}
 
             <Field label="Email">
@@ -116,7 +130,7 @@ export function AuthCard({
             size="lg"
             disabled={busy}
           >
-            {busy ? "Please wait…" : isLogin ? "Sign in" : "Create account"}
+            {busy ? "Please wait…" : isLogin ? "Sign in" : "Register company"}
           </Button>
 
           <p className="mt-4 text-center text-[13px] text-muted">

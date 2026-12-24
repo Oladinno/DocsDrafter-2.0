@@ -34,6 +34,7 @@ class RegisterIn(APIModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(default="", max_length=120)
+    company_name: str = Field(min_length=2, max_length=160)
 
     @field_validator("email")
     @classmethod
@@ -54,11 +55,119 @@ class LoginIn(APIModel):
         return value.strip().lower()
 
 
+class CompanyBriefOut(APIModel):
+    id: str
+    name: str
+    status: str
+    employees_enabled: bool
+    recruitment_enabled: bool
+    documents_enabled: bool
+
+
 class UserOut(APIModel):
     id: str
     email: str
     name: str
-    role: str = "admin"
+    role: str
+    company_id: str | None = None
+    company: CompanyBriefOut | None = None
+    is_active: bool = True
+    created_at: datetime
+
+
+class CompanyUserCreateIn(APIModel):
+    email: str = Field(min_length=3, max_length=320)
+    name: str = Field(default="", max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+    role: Literal[
+        "company_admin", "hr_admin", "recruiter", "manager", "employee"
+    ] = "hr_admin"
+
+    @field_validator("email")
+    @classmethod
+    def _lower_member(cls, value: str) -> str:
+        value = value.strip().lower()
+        if "@" not in value or value.startswith("@") or value.endswith("@"):
+            raise ValueError("Enter a valid email address")
+        return value
+
+
+class CompanyUserCreatedOut(UserOut):
+    temporary_password: str
+
+
+class CompanyUserUpdateIn(APIModel):
+    is_active: bool | None = None
+    role: Literal[
+        "company_admin", "hr_admin", "recruiter", "manager", "employee"
+    ] | None = None
+
+
+class CompanyOut(APIModel):
+    id: str
+    name: str
+    slug: str
+    contact_email: str
+    phone: str
+    address: str
+    industry: str
+    status: str
+    employees_enabled: bool
+    recruitment_enabled: bool
+    documents_enabled: bool
+    created_at: datetime
+    employee_count: int = 0
+    user_count: int = 0
+
+
+class CompanySelfUpdateIn(APIModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    contact_email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=40)
+    address: str | None = None
+    industry: str | None = Field(default=None, max_length=80)
+
+
+class CompanyCreateIn(CompanySelfUpdateIn):
+    name: str = Field(min_length=2, max_length=160)
+    contact_email: str = Field(default="", max_length=320)
+    admin_email: str | None = Field(default=None, max_length=320)
+    admin_name: str | None = Field(default=None, max_length=120)
+    admin_password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class CompanyUpdateIn(CompanySelfUpdateIn):
+    employees_enabled: bool | None = None
+    recruitment_enabled: bool | None = None
+    documents_enabled: bool | None = None
+
+
+class CompanyDetailOut(CompanyOut):
+    users: list[UserOut] = Field(default_factory=list)
+
+
+class AuditEventOut(APIModel):
+    id: str
+    actor_id: str | None = None
+    actor_email: str | None = None
+    company_id: str | None = None
+    company_name: str | None = None
+    action: str
+    entity_type: str
+    entity_id: str | None = None
+    created_at: datetime
+
+
+class PlatformEmployeeOut(APIModel):
+    id: str
+    company_id: str
+    company_name: str
+    employee_code: str
+    first_name: str
+    last_name: str
+    email: str
+    job_title: str
+    employment_status: str
     created_at: datetime
 
 
@@ -151,6 +260,14 @@ class DocumentSummaryOut(APIModel):
     version_count: int = 0
     created_at: datetime
     updated_at: datetime
+
+
+class CompanyOverviewOut(APIModel):
+    company: CompanyOut
+    employee_count: int
+    open_jobs: int
+    document_count: int
+    recent_documents: list[DocumentSummaryOut] = Field(default_factory=list)
 
 
 class DocumentOut(DocumentSummaryOut):
@@ -462,6 +579,7 @@ class GenerateOfferLetterIn(APIModel):
     template_id: str | None = None
     salary: int
     currency: str = "USD"
+    currency: str = "NGN"
     start_date: str
     job_title: str
     department_name: str | None = None

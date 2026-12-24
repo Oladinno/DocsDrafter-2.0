@@ -19,17 +19,19 @@ from app.db import Base, SessionLocal, engine
 from app.routes import (
     ai,
     auth,
+    company,
     departments,
     documents,
     employees,
     exports,
     logs,
+    platform,
     recruitment,
     templates,
 )
 from app.schemas import HealthOut
 from app.security import verify_signed_token
-from app.seed import seed_templates
+from app.seed import seed_superadmin, seed_templates
 from app.services.storage import get_storage
 
 logging_setup.configure_logging()
@@ -101,6 +103,7 @@ def _init_database() -> None:
         Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_templates(db)
+        seed_superadmin(db)
 
 
 @asynccontextmanager
@@ -195,6 +198,8 @@ def create_app() -> FastAPI:
     app.add_middleware(LoggingMiddleware)
 
     app.include_router(auth.router)
+    app.include_router(company.router)
+    app.include_router(platform.router)
     app.include_router(templates.router)
     app.include_router(documents.router)
     app.include_router(ai.router)

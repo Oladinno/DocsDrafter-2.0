@@ -15,7 +15,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Template
+from app.config import settings
+from app.models import Template, User
+from app.security import hash_password
 
 DOCX_DIR = Path(__file__).resolve().parent / "builtin_docx"
 IMPORTED_TEMPLATES_FILE = Path(__file__).resolve().parent.parent / "template_import" / "templates_import.json"
@@ -154,6 +156,7 @@ BUILTIN_TEMPLATES: list[dict[str, Any]] = [
             {"key": "job_title", "label": "Job Title", "required": True, "placeholder": "Senior Software Engineer"},
             {"key": "department", "label": "Department", "required": True, "placeholder": "Engineering"},
             {"key": "salary", "label": "Annual Salary / Compensation", "required": True, "placeholder": "$120,000 USD"},
+            {"key": "salary", "label": "Annual Salary / Compensation", "required": True, "placeholder": "₦12,000,000 NGN"},
             {"key": "start_date", "label": "Anticipated Start Date", "required": True, "placeholder": "December 1, 2026"},
             {"key": "manager_name", "label": "Reporting Manager", "placeholder": "John Smith"},
         ],
@@ -331,3 +334,30 @@ def seed_templates(db: Session) -> int:
     if created:
         db.commit()
     return created
+
+
+def seed_superadmin(db: Session) -> None:
+    """Create the platform owner when SUPERADMIN_EMAIL and PASSWORD are set."""
+    email = (settings.superadmin_email or "").strip().lower()
+    password = settings.superadmin_password or ""
+    if not email or not password:
+        return
+    existing = db.scalar(select(User).where(User.email == email))
+    if existing is not None:
+        if existing.role != "super_admin" or existing.company_id is not None:
+            existing.role = "super_admin"
+            existing.company_id = None
+            existing.is_active = True
+            db.commit()
+        return
+    db.add(
+        User(
+            email=email,
+            password_hash=hash_password(password),
+            name="Super Admin",
+            role="super_admin",
+            company_id=None,
+            is_active=True,
+        )
+    )
+    db.commit()

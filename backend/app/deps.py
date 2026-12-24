@@ -6,12 +6,19 @@ from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session  # noqa: F401 — used by tenant dependencies
 
 from app.config import settings
 from app.db import get_db
 from app.models import AuthSession, User
 from app.security import hash_token, verify_signed_token
+from app.tenancy import (
+    DOCUMENT_ROLES,
+    DIRECTORY_READ_ROLES,
+    HR_WRITE_ROLES,
+    RECRUITMENT_ROLES,
+    enforce_tenant,
+)
 
 
 def _session_from_request(request: Request, db: Session) -> tuple[User, AuthSession] | None:
@@ -49,6 +56,35 @@ def get_current_user(
     session: tuple[User, AuthSession] = Depends(get_current_session),
 ) -> User:
     return session[0]
+
+
+def require_super_admin(user: User = Depends(get_current_user)) -> User:
+    if not user.is_active or user.role != "super_admin":
+        raise HTTPException(status_code=403, detail="Super admin access required")
+    return user
+
+
+def _service_guard(roles_read: frozenset[str], roles_write: frozenset[str], service: str):
+    def dependency(
+        request: Request,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> User:
+        write = request.method not in ("GET", "HEAD", "OPTIONS")
+        enforce_tenant(
+            user,
+            db,
+            roles=roles_write if write else roles_read,
+            service=service,
+        )
+        return user
+
+    return dependency
+
+
+require_employees = _service_guard(DIRECTORY_READ_ROLES, HR_WRITE_ROLES, "employees")
+require_recruitment = _service_guard(RECRUITMENT_ROLES, RECRUITMENT_ROLES, "recruitment")
+require_documents = _service_guard(DOCUMENT_ROLES, DOCUMENT_ROLES, "documents")
 
 
 def require_csrf(request: Request) -> None:

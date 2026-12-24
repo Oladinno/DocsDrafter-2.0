@@ -7,7 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_employees
+from app.tenancy import same_company
 from app.models import Department, Employee, User
 from app.schemas import (
     DepartmentCreateIn,
@@ -18,7 +19,7 @@ from app.schemas import (
 router = APIRouter(
     prefix="/api/departments",
     tags=["departments"],
-    dependencies=[Depends(require_csrf)],
+    dependencies=[Depends(require_csrf), Depends(require_employees)],
 )
 
 
@@ -33,7 +34,12 @@ def list_departments(
             Department,
             func.count(Employee.id).label("employee_count"),
         )
-        .outerjoin(Employee, Employee.department_id == Department.id)
+        .outerjoin(
+            Employee,
+            (Employee.department_id == Department.id)
+            & (Employee.company_id == Department.company_id),
+        )
+        .where(Department.company_id == user.company_id)
         .group_by(Department.id)
         .order_by(Department.name.asc())
     )
@@ -63,7 +69,8 @@ def create_department(
 ) -> DepartmentOut:
     existing = db.scalar(
         select(Department).where(
-            (Department.name == payload.name) | (Department.code == payload.code)
+            Department.company_id == user.company_id,
+            (Department.name == payload.name) | (Department.code == payload.code),
         )
     )
     if existing:
@@ -73,6 +80,7 @@ def create_department(
         )
 
     dept = Department(
+        company_id=user.company_id,
         name=payload.name.strip(),
         code=payload.code.strip().upper(),
         description=payload.description.strip(),
@@ -100,8 +108,7 @@ def get_department(
     db: Session = Depends(get_db),
 ) -> DepartmentOut:
     dept = db.get(Department, department_id)
-    if not dept:
-        raise HTTPException(status_code=404, detail="Department not found")
+    same_company(dept, user.company_id or "", "Department")
 
     count = db.scalar(
         select(func.count(Employee.id)).where(Employee.department_id == dept.id)
@@ -126,8 +133,7 @@ def update_department(
     db: Session = Depends(get_db),
 ) -> DepartmentOut:
     dept = db.get(Department, department_id)
-    if not dept:
-        raise HTTPException(status_code=404, detail="Department not found")
+    same_company(dept, user.company_id or "", "Department")
 
     data = payload.model_dump(exclude_unset=True)
     if "name" in data and data["name"] is not None:
@@ -164,8 +170,7 @@ def delete_department(
     db: Session = Depends(get_db),
 ) -> None:
     dept = db.get(Department, department_id)
-    if not dept:
-        raise HTTPException(status_code=404, detail="Department not found")
+    same_company(dept, user.company_id or "", "Department")
 
     db.delete(dept)
     db.commit()

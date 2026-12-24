@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     session_ttl_days: int = 14
     session_cookie_name: str = "dd_session"
     csrf_cookie_name: str = "dd_csrf"
+    superadmin_email: str | None = None
+    superadmin_password: str | None = None
 
     # AI --------------------------------------------------------------------
     ai_provider: str = "openai"  # "openai" (any compatible endpoint) | "mock"

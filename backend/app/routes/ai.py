@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_documents
 from app.models import Document, Job, User
 from app.schemas import AIGenerateIn, AIOperationsOut, JobOut
 from app.services.ai import available_operations
@@ -16,7 +16,11 @@ from app.services.ai.provider import get_provider
 from app.workers.dispatch import dispatch
 from app.workers.tasks import AI_TASK
 
-router = APIRouter(prefix="/api", tags=["ai"], dependencies=[Depends(require_csrf)])
+router = APIRouter(
+    prefix="/api",
+    tags=["ai"],
+    dependencies=[Depends(require_csrf), Depends(require_documents)],
+)
 
 
 @router.get("/ai/operations", response_model=AIOperationsOut)
@@ -38,7 +42,7 @@ def generate(
 ) -> JobOut:
     if payload.document_id:
         document = db.get(Document, payload.document_id)
-        if document is None or document.owner_id != user.id:
+        if document is None or document.company_id != user.company_id:
             raise HTTPException(status_code=404, detail="Document not found")
 
     request = AIRequest.model_validate(payload.model_dump())

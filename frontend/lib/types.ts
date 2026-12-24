@@ -21,11 +21,74 @@ export type DocContent = {
   content: ContentNode[];
 };
 
+export type CompanyBrief = {
+  id: string;
+  name: string;
+  status: "pending" | "active" | "suspended" | string;
+  employeesEnabled: boolean;
+  recruitmentEnabled: boolean;
+  documentsEnabled: boolean;
+};
+
 export type User = {
   id: string;
   email: string;
   name: string;
   role: string;
+  companyId: string | null;
+  company: CompanyBrief | null;
+  isActive: boolean;
+  createdAt: string;
+};
+
+export type Company = {
+  id: string;
+  name: string;
+  slug: string;
+  contactEmail: string;
+  phone: string;
+  address: string;
+  industry: string;
+  status: string;
+  employeesEnabled: boolean;
+  recruitmentEnabled: boolean;
+  documentsEnabled: boolean;
+  createdAt: string;
+  employeeCount: number;
+  userCount: number;
+  users?: User[];
+};
+
+export type CompanyOverview = {
+  company: Company;
+  employeeCount: number;
+  openJobs: number;
+  documentCount: number;
+  recentDocuments: DocumentSummary[];
+};
+
+export type AuditEvent = {
+  id: string;
+  actorId: string | null;
+  actorEmail: string | null;
+  companyId: string | null;
+  companyName: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  createdAt: string;
+};
+
+export type PlatformEmployee = {
+  id: string;
+  companyId: string;
+  companyName: string;
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  jobTitle: string;
+  employmentStatus: string;
   createdAt: string;
 };
 

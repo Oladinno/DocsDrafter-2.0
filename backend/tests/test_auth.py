@@ -10,7 +10,12 @@ from tests.conftest import csrf_headers, register
 def test_register_sets_httponly_session_cookie(client: TestClient) -> None:
     response = client.post(
         "/api/auth/register",
-        json={"email": "grace@example.com", "password": "secure-password", "name": "Grace"},
+        json={
+            "email": "grace@example.com",
+            "password": "secure-password",
+            "name": "Grace",
+            "companyName": "Grace Labs",
+        },
         headers=csrf_headers(client),
     )
     assert response.status_code == 201, response.text
@@ -28,7 +33,11 @@ def test_register_rejects_duplicate_email(client: TestClient) -> None:
     register(client, email="dup@example.com")
     response = client.post(
         "/api/auth/register",
-        json={"email": "dup@example.com", "password": "secure-password"},
+        json={
+            "email": "dup@example.com",
+            "password": "secure-password",
+            "companyName": "Dup Labs",
+        },
         headers=csrf_headers(client),
     )
     assert response.status_code == 409
@@ -37,7 +46,11 @@ def test_register_rejects_duplicate_email(client: TestClient) -> None:
 def test_register_rejects_short_password(client: TestClient) -> None:
     response = client.post(
         "/api/auth/register",
-        json={"email": "short@example.com", "password": "short"},
+        json={
+            "email": "short@example.com",
+            "password": "short",
+            "companyName": "Short Labs",
+        },
         headers=csrf_headers(client),
     )
     assert response.status_code == 422

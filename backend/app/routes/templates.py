@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_documents
 from app.models import Template, User
 from app.schemas import TemplateCreateIn, TemplateOut, TemplateSummaryOut
 from app.services.content import ContentError, fill_placeholders, parse_content, plain_text
 
 router = APIRouter(
-    prefix="/api/templates", tags=["templates"], dependencies=[Depends(require_csrf)]
+    prefix="/api/templates",
+    tags=["templates"],
+    dependencies=[Depends(require_csrf), Depends(require_documents)],
 )
 
 
@@ -42,8 +44,12 @@ def _summary(template: Template) -> TemplateSummaryOut:
 
 def _visible(user: User):
     return select(Template).where(
-        (Template.is_builtin.is_(True)) | (Template.owner_id == user.id)
+        or_(Template.is_builtin.is_(True), Template.company_id == user.company_id)
     )
+
+
+def _can_read(template: Template, user: User) -> bool:
+    return template.is_builtin or template.company_id == user.company_id
 
 
 @router.get("", response_model=list[TemplateSummaryOut])
@@ -72,7 +78,7 @@ def get_template(
     db: Session = Depends(get_db),
 ) -> TemplateOut:
     template = db.get(Template, template_id)
-    if template is None or (not template.is_builtin and template.owner_id != user.id):
+    if template is None or not _can_read(template, user):
         raise HTTPException(status_code=404, detail="Template not found")
     summary = _summary(template)
     return TemplateOut(**summary.model_dump(), structure=template.structure or {})
@@ -97,6 +103,7 @@ def create_template(
         icon="file",
         is_builtin=False,
         owner_id=user.id,
+        company_id=user.company_id,
         structure=structure.model_dump(exclude_none=True),
         fields=[f.model_dump() for f in payload.fields],
     )
@@ -116,7 +123,7 @@ def preview_template(
 ) -> dict:
     """Fill placeholders so the UI can preview a template before creating a doc."""
     template = db.get(Template, template_id)
-    if template is None or (not template.is_builtin and template.owner_id != user.id):
+    if template is None or not _can_read(template, user):
         raise HTTPException(status_code=404, detail="Template not found")
     filled = fill_placeholders(parse_content(template.structure), values or {})
     return {"content": filled.model_dump(exclude_none=True)}

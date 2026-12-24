@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user, require_csrf
-from app.models import AuthSession, User
+from app.models import AuthSession, Company, User
 from app.schemas import CsrfOut, LoginIn, RegisterIn, UserOut
 from app.security import (
     create_signed_token,
@@ -20,6 +20,7 @@ from app.security import (
     hash_token,
     verify_password,
 )
+from app.tenancy import record_audit, unique_company_slug, user_payload
 
 router = APIRouter(
     prefix="/api/auth", tags=["auth"], dependencies=[Depends(require_csrf)]
@@ -83,26 +84,50 @@ def csrf(response: Response) -> CsrfOut:
     return CsrfOut(csrf_token=_set_csrf_cookie(response))
 
 
+def _user_out(user: User) -> UserOut:
+    return UserOut.model_validate(user_payload(user))
+
+
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(
     payload: RegisterIn,
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
-) -> User:
+) -> UserOut:
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
         raise HTTPException(status_code=409, detail="An account with that email already exists")
+    company = Company(
+        name=payload.company_name.strip(),
+        slug=unique_company_slug(db, payload.company_name),
+        contact_email=payload.email,
+        status="pending",
+    )
+    db.add(company)
+    db.flush()
     user = User(
         email=payload.email,
         password_hash=hash_password(payload.password),
         name=payload.name.strip() or payload.email.split("@")[0],
+        role="company_admin",
+        company_id=company.id,
+        company=company,
     )
     db.add(user)
+    db.flush()
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="company.registered",
+        entity_type="company",
+        entity_id=company.id,
+    )
     db.commit()
     db.refresh(user)
     _open_session(db, user, request, response)
-    return user
+    return _user_out(user)
 
 
 @router.post("/login", response_model=UserOut)
@@ -111,12 +136,14 @@ def login(
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
-) -> User:
+) -> UserOut:
     user = db.scalar(select(User).where(User.email == payload.email))
     if user is None or not verify_password(user.password_hash, payload.password):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
+    if not user.is_active:
+        raise HTTPException(status_code=401, detail="Account is deactivated")
     _open_session(db, user, request, response)
-    return user
+    return _user_out(user)
 
 
 @router.post("/logout", status_code=204)
@@ -139,5 +166,5 @@ def logout(
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)) -> User:
-    return user
+def me(user: User = Depends(get_current_user)) -> UserOut:
+    return _user_out(user)

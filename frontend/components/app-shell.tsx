@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  Activity,
   Briefcase,
   Building2,
   FileText,
+  LayoutDashboard,
   LayoutTemplate,
   LogOut,
   Search,
@@ -14,7 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth";
+import { homePath, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 export function AppShell({
@@ -26,35 +28,92 @@ export function AppShell({
   search?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
-  const nav = [
-    { href: "/dashboard", label: "Documents", icon: FileText },
-    { href: "/templates", label: "Templates", icon: LayoutTemplate },
-    { href: "/employees", label: "Employees", icon: Users },
-    { href: "/recruitment", label: "Recruitment", icon: Briefcase },
-  ];
+  React.useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    const home = homePath(user);
+    if (user.role === "super_admin" && !pathname?.startsWith("/platform")) {
+      router.replace("/platform");
+      return;
+    }
+    if (user.role !== "super_admin" && pathname?.startsWith("/platform")) {
+      router.replace(home);
+      return;
+    }
+    if (user.company?.status === "pending" && pathname !== "/pending") {
+      router.replace("/pending");
+      return;
+    }
+    if (user.company?.status === "suspended" && pathname !== "/suspended") {
+      router.replace("/suspended");
+    }
+  }, [loading, user, pathname, router]);
+
+  const company = user?.company;
+  const role = user?.role ?? "";
+  const hrAdmin = role === "company_admin" || role === "hr_admin";
+  const canDirectory =
+    hrAdmin || role === "manager" || role === "employee";
+  const canRecruit = hrAdmin || role === "recruiter";
+
+  const nav =
+    role === "super_admin"
+      ? [
+          { href: "/platform", label: "Companies", icon: Building2 },
+          { href: "/platform/people", label: "People", icon: Users },
+          { href: "/platform/activity", label: "Activity", icon: Activity },
+        ]
+      : [
+          { href: "/dashboard", label: "Home", icon: LayoutDashboard },
+          ...(company?.documentsEnabled && hrAdmin
+            ? [
+                { href: "/documents", label: "Documents", icon: FileText },
+                { href: "/templates", label: "Templates", icon: LayoutTemplate },
+              ]
+            : []),
+          ...(company?.employeesEnabled && canDirectory
+            ? [{ href: "/employees", label: "Employees", icon: Users }]
+            : []),
+          ...(company?.recruitmentEnabled && canRecruit
+            ? [{ href: "/recruitment", label: "Recruitment", icon: Briefcase }]
+            : []),
+          ...(hrAdmin
+            ? [{ href: "/company", label: "Company", icon: Building2 }]
+            : []),
+        ];
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-4 px-4 sm:px-6">
-          <a href="/dashboard" className="flex items-center gap-2">
+          <a href={user ? homePath(user) : "/dashboard"} className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-white">
               <Sparkles size={15} />
             </span>
             <div className="flex flex-col">
               <span className="font-display text-[15px] font-semibold tracking-tight text-ink">
-                DocsDrafter <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand uppercase tracking-wider">HRMS</span>
+                DocsDrafter{" "}
+                <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand uppercase tracking-wider">
+                  {company?.name || (role === "super_admin" ? "Platform" : "HRMS")}
+                </span>
               </span>
             </div>
           </a>
 
           <nav className="ml-2 hidden items-center gap-1 sm:flex">
             {nav.map((item) => {
-              const active = pathname?.startsWith(item.href);
+              const active =
+                item.href === "/platform"
+                  ? pathname === "/platform" ||
+                    pathname?.startsWith("/platform/companies")
+                  : pathname === item.href || pathname?.startsWith(`${item.href}/`);
               return (
                 <a
                   key={item.href}

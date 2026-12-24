@@ -9,7 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_recruitment
+from app.tenancy import same_company
 from app.models import (
     Candidate,
     CandidateApplication,
@@ -38,7 +39,7 @@ from app.services.content import empty_doc, fill_placeholders, parse_content, wo
 router = APIRouter(
     prefix="/api/recruitment",
     tags=["recruitment"],
-    dependencies=[Depends(require_csrf)],
+    dependencies=[Depends(require_csrf), Depends(require_recruitment)],
 )
 
 
@@ -57,6 +58,7 @@ def list_jobs(
     query = (
         select(JobPosting, func.count(CandidateApplication.id).label("applicant_count"))
         .outerjoin(CandidateApplication, CandidateApplication.job_posting_id == JobPosting.id)
+        .where(JobPosting.company_id == user.company_id)
         .group_by(JobPosting.id)
         .order_by(JobPosting.created_at.desc())
     )
@@ -95,7 +97,12 @@ def create_job(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> JobPostingOut:
+    if payload.department_id:
+        same_company(
+            db.get(Department, payload.department_id), user.company_id or "", "Department"
+        )
     job = JobPosting(
+        company_id=user.company_id,
         title=payload.title.strip(),
         department_id=payload.department_id,
         employment_type=payload.employment_type,
@@ -135,8 +142,7 @@ def update_job(
     db: Session = Depends(get_db),
 ) -> JobPostingOut:
     job = db.get(JobPosting, job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job posting not found")
+    same_company(job, user.company_id or "", "Job posting")
 
     data = payload.model_dump(exclude_unset=True)
     for field, val in data.items():
@@ -212,7 +218,9 @@ def list_candidates(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[CandidateOut]:
-    stmt = select(Candidate).order_by(Candidate.created_at.desc())
+    stmt = select(Candidate).where(Candidate.company_id == user.company_id).order_by(
+        Candidate.created_at.desc()
+    )
     candidates = db.scalars(stmt).all()
 
     filtered = []
@@ -231,7 +239,12 @@ def create_candidate(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CandidateOut:
+    if payload.job_posting_id:
+        same_company(
+            db.get(JobPosting, payload.job_posting_id), user.company_id or "", "Job posting"
+        )
     c = Candidate(
+        company_id=user.company_id,
         first_name=payload.first_name.strip(),
         last_name=payload.last_name.strip(),
         email=payload.email.strip().lower(),
@@ -246,8 +259,7 @@ def create_candidate(
 
     if payload.job_posting_id:
         job = db.get(JobPosting, payload.job_posting_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job posting not found")
+        same_company(job, user.company_id or "", "Job posting")
         app = CandidateApplication(
             candidate_id=c.id,
             job_posting_id=job.id,
@@ -268,8 +280,9 @@ def update_application_stage(
     db: Session = Depends(get_db),
 ) -> ApplicationOut:
     app = db.get(CandidateApplication, application_id)
-    if not app:
+    if app is None:
         raise HTTPException(status_code=404, detail="Application not found")
+    same_company(app.candidate, user.company_id or "", "Application")
 
     app.stage = payload.stage
     if payload.notes is not None:
@@ -307,8 +320,7 @@ def generate_offer_letter(
 ) -> DocumentOut:
     """Generate an official offer letter document bound to Candidate record."""
     candidate = db.get(Candidate, payload.candidate_id)
-    if not candidate:
-        raise HTTPException(status_code=404, detail="Candidate not found")
+    same_company(candidate, user.company_id or "", "Candidate")
 
     # Locate template: specific template_id or default offer letter template
     template: Template | None = None
@@ -345,6 +357,7 @@ def generate_offer_letter(
     # Create the document in DocsDrafter engine
     doc = Document(
         owner_id=user.id,
+        company_id=user.company_id,
         template_id=template.id if template else None,
         candidate_id=candidate.id,
         category="recruitment",

@@ -51,16 +51,38 @@ def csrf_headers(client: TestClient) -> dict[str, str]:
     return {"X-CSRF-Token": response.json()["csrfToken"]}
 
 
+def activate_company(email: str) -> None:
+    """Mark a registered company active so existing workspace tests can write."""
+    from sqlalchemy import select
+
+    from app.models import Company, User
+
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None and user.company_id
+        company = db.get(Company, user.company_id)
+        assert company is not None
+        company.status = "active"
+        db.commit()
+
+
 def register(
     client: TestClient,
     email: str = "ada@example.com",
     password: str = "correct-horse-battery",
     name: str = "Ada",
+    company_name: str = "Ada Labs",
 ) -> dict:
     response = client.post(
         "/api/auth/register",
-        json={"email": email, "password": password, "name": name},
+        json={
+            "email": email,
+            "password": password,
+            "name": name,
+            "companyName": company_name,
+        },
         headers=csrf_headers(client),
     )
     assert response.status_code == 201, response.text
+    activate_company(email)
     return response.json()
