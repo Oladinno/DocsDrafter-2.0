@@ -170,7 +170,7 @@ def me(user: User = Depends(get_current_user)) -> UserOut:
     return _user_out(user)
 
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 
 
 class _ProfileUpdateIn(BaseModel):
@@ -180,7 +180,7 @@ class _ProfileUpdateIn(BaseModel):
 
 
 class _ForgotPasswordIn(BaseModel):
-    email: EmailStr
+    email: str = Field(min_length=3, max_length=254)
 
 
 @router.patch("/me", response_model=UserOut)
