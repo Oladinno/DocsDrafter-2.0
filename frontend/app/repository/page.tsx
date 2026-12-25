@@ -284,21 +284,7 @@ function RepositoryView() {
   const visibleFiles = showTrash ? files.filter((f) => f.is_deleted) : files.filter((f) => !f.is_deleted);
 
   return (
-    <AppShell
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="compact" onClick={() => setShowCategoryModal(true)} className="gap-1.5">
-            <Plus size={14} /> Category
-          </Button>
-          <Button variant="secondary" size="compact" onClick={() => setShowFolderModal(true)} className="gap-1.5">
-            <FolderPlus size={14} /> New Folder
-          </Button>
-          <Button onClick={() => setShowUploadModal(true)} className="gap-1.5">
-            <Upload size={15} /> Upload File
-          </Button>
-        </div>
-      }
-    >
+    <AppShell>
       <input
         ref={replaceInputRef}
         type="file"
@@ -307,11 +293,24 @@ function RepositoryView() {
       />
 
       <div className="space-y-5">
-        <div>
-          <h1 className="font-display text-xl font-bold text-ink">Document Repository</h1>
-          <p className="text-sm text-muted">
-            Organize company files, folders, categories, permissions, and shared links.
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="font-display text-xl font-bold text-ink">Document Repository</h1>
+            <p className="text-sm text-muted">
+              Organize company files, folders, categories, permissions, and shared links.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="compact" onClick={() => setShowCategoryModal(true)} className="gap-1.5">
+              <Plus size={14} /> Category
+            </Button>
+            <Button variant="secondary" size="compact" onClick={() => setShowFolderModal(true)} className="gap-1.5">
+              <FolderPlus size={14} /> New Folder
+            </Button>
+            <Button onClick={() => setShowUploadModal(true)} className="gap-1.5">
+              <Upload size={15} /> Upload File
+            </Button>
+          </div>
         </div>
 
         {banner && (
