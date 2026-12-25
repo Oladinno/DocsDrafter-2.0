@@ -91,11 +91,11 @@ function RepositoryView() {
       const [cats, flds, fls] = await Promise.all([
         api.get<CategoryItem[]>("/api/repository/categories").catch(() => []),
         api.get<FolderItem[]>("/api/repository/folders").catch(() => []),
-        api.get<FileItem[]>(`/api/repository/files?${params.toString()}`).catch(() => []),
+        api.get<{ items?: FileItem[] } | FileItem[]>(`/api/repository/files?${params.toString()}`).catch(() => []),
       ]);
-      setCategories(cats || []);
-      setFolders(flds || []);
-      setFiles(fls || []);
+      setCategories(Array.isArray(cats) ? cats : []);
+      setFolders(Array.isArray(flds) ? flds : []);
+      setFiles(Array.isArray(fls) ? fls : fls?.items || []);
     } catch (err: any) {
       setBanner({ type: "error", text: err.message || "Failed to load repository" });
     } finally {
@@ -166,7 +166,7 @@ function RepositoryView() {
     try {
       setUploading(true);
       const fd = new FormData();
-      fd.append("file", uploadFile);
+      fd.append("files", uploadFile);
       fd.append("title", uploadTitle.trim() || uploadFile.name);
       if (selectedFolder !== "all") fd.append("folder_id", selectedFolder);
       if (selectedCategory !== "all") fd.append("category_id", selectedCategory);
