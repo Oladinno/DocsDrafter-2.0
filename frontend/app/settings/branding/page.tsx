@@ -156,7 +156,7 @@ export default function BrandingSettingsPage() {
                   </div>
                 )}
                 <div>
-                  <Button type="button" variant="outline" size="sm" onClick={() => logoInputRef.current?.click()}>
+                  <Button type="button" variant="secondary" size="compact" onClick={() => logoInputRef.current?.click()}>
                     <Upload className="mr-2 h-4 w-4" />
                     Upload Logo
                   </Button>
@@ -315,7 +315,7 @@ export default function BrandingSettingsPage() {
                     Layout: {lh.header_layout} · Footer: {lh.footer_text || "—"}
                   </div>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => void deleteLetterhead(lh.id)}>
+                <Button variant="ghost" size="compact" onClick={() => void deleteLetterhead(lh.id)}>
                   <Trash2 className="h-4 w-4 text-red-500" />
                 </Button>
               </div>

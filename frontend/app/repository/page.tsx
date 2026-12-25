@@ -197,7 +197,7 @@ export default function RepositoryPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setShowFolderModal(true)}>
+            <Button variant="secondary" onClick={() => setShowFolderModal(true)}>
               <FolderPlus className="mr-2 h-4 w-4" />
               New Folder
             </Button>
@@ -324,7 +324,7 @@ export default function RepositoryPage() {
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
                         {(f.extension === "pdf" || ["png", "jpg", "jpeg", "webp"].includes(f.extension)) && (
-                          <Button variant="ghost" size="sm" onClick={() => setPreviewFile(f)} title="Preview">
+                          <Button variant="ghost" size="compact" onClick={() => setPreviewFile(f)} title="Preview">
                             <Eye className="h-4 w-4" />
                           </Button>
                         )}
@@ -335,10 +335,10 @@ export default function RepositoryPage() {
                         >
                           <Download className="h-4 w-4" />
                         </a>
-                        <Button variant="ghost" size="sm" onClick={() => void openVersions(f)} title="Versions">
+                        <Button variant="ghost" size="compact" onClick={() => void openVersions(f)} title="Versions">
                           <History className="h-4 w-4" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => void handleDeleteFile(f.id)} title="Delete">
+                        <Button variant="ghost" size="compact" onClick={() => void handleDeleteFile(f.id)} title="Delete">
                           <Trash2 className="h-4 w-4 text-red-500" />
                         </Button>
                       </div>
@@ -377,7 +377,7 @@ export default function RepositoryPage() {
                 <option value="general">General</option>
               </select>
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setShowFolderModal(false)}>
+                <Button type="button" variant="secondary" onClick={() => setShowFolderModal(false)}>
                   Cancel
                 </Button>
                 <Button type="submit">Create</Button>
@@ -433,7 +433,7 @@ export default function RepositoryPage() {
                         {formatBytes(v.size_bytes)} · {v.note}
                       </div>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => void restoreVersion(versionsFile.id, v.id)}>
+                    <Button size="compact" variant="secondary" onClick={() => void restoreVersion(versionsFile.id, v.id)}>
                       <RotateCcw className="mr-1 h-3 w-3" /> Restore
                     </Button>
                   </div>

@@ -218,14 +218,7 @@ def upgrade() -> None:
     op.add_column('templates', sa.Column('letterhead_id', sa.String(length=36), nullable=True))
     op.add_column('templates', sa.Column('is_archived', sa.Boolean(), nullable=False, server_default=sa.false()))
     op.add_column('templates', sa.Column('version', sa.Integer(), nullable=False, server_default='1'))
-    # ### end Alembic commands ###
-    op.add_column('templates', sa.Column('is_archived', sa.Boolean(), nullable=False))
-    op.add_column('templates', sa.Column('version', sa.Integer(), nullable=False))
-    op.create_index(op.f('ix_templates_company_id'), 'templates', ['company_id'], unique=False)
-    op.create_foreign_key(None, 'templates', 'companies', ['company_id'], ['id'], ondelete='CASCADE')
     op.create_foreign_key(None, 'templates', 'company_letterheads', ['letterhead_id'], ['id'], ondelete='SET NULL')
-    op.create_index(op.f('ix_users_company_id'), 'users', ['company_id'], unique=False)
-    op.create_foreign_key(None, 'users', 'companies', ['company_id'], ['id'], ondelete='CASCADE')
     # ### end Alembic commands ###
 
 
