@@ -31,6 +31,32 @@ function Templates() {
   const [previewTemplate, setPreviewTemplate] = React.useState<Template | null>(null);
   const [previewText, setPreviewText] = React.useState<string>("");
   const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [employeeId, setEmployeeId] = React.useState<string | null>(null);
+  const [employeePrefill, setEmployeePrefill] = React.useState<Record<string, string>>({});
+
+  React.useEffect(() => {
+    const eid = new URLSearchParams(window.location.search).get("employeeId");
+    if (!eid) return;
+    setEmployeeId(eid);
+    apiGet<any>(`/api/employees/${eid}`)
+      .then((emp) => {
+        if (!emp) return;
+        const fullName = `${emp.firstName || ""} ${emp.lastName || ""}`.trim();
+        setEmployeePrefill({
+          employee_name: fullName,
+          candidate_name: fullName,
+          name: fullName,
+          email: emp.email || "",
+          employee_email: emp.email || "",
+          job_title: emp.jobTitle || "",
+          role: emp.jobTitle || "",
+          department: emp.departmentName || "",
+          salary: emp.salary ? `${emp.currency || "NGN"} ${emp.salary}` : "",
+          start_date: emp.hireDate ? String(emp.hireDate).slice(0, 10) : "",
+        });
+      })
+      .catch(() => {});
+  }, []);
 
   const loadTemplates = React.useCallback((q: string) => {
     const params = q ? `?q=${encodeURIComponent(q)}` : "";
@@ -110,11 +136,11 @@ function Templates() {
     setPreviewText("");
     setPreviewLoading(true);
     try {
-      const res = await apiPost<{ plainText?: string; preview?: string }>(
+      const res = await apiPost<{ content?: string; plainText?: string; preview?: string }>(
         `/api/templates/${template.id}/preview`,
-        { values: {} },
+        {},
       );
-      setPreviewText(res.plainText || res.preview || template.preview || "No preview available.");
+      setPreviewText(res.content || res.plainText || res.preview || template.preview || "No preview available.");
     } catch {
       setPreviewText(template.preview || "Could not load preview.");
     } finally {
@@ -269,7 +295,12 @@ function Templates() {
         </div>
       )}
 
-      <TemplateDialog template={active} onClose={() => setActive(null)} />
+      <TemplateDialog
+        template={active}
+        employeeId={employeeId}
+        employeePrefill={employeePrefill}
+        onClose={() => setActive(null)}
+      />
 
       {/* Create Custom Template Modal */}
       {showCreate && (

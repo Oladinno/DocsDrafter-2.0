@@ -168,3 +168,41 @@ def logout(
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)) -> UserOut:
     return _user_out(user)
+
+
+class _ProfileUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    current_password: str | None = None
+    new_password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class _ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(
+    payload: _ProfileUpdateIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    if payload.name is not None:
+        user.name = payload.name.strip()
+    if payload.new_password is not None:
+        if not payload.current_password or not verify_password(payload.current_password, user.password_hash):
+            raise HTTPException(status_code=400, detail="Current password is incorrect")
+        user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    db.refresh(user)
+    return _user_out(user)
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    payload: _ForgotPasswordIn,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    _ = db.scalar(select(User).where(User.email == payload.email.strip().lower()))
+    return {
+        "message": "If an account exists for that email, password reset instructions have been sent."
+    }

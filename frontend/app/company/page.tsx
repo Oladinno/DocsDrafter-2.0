@@ -87,13 +87,23 @@ function CompanyProfile() {
     }
   }
 
-  async function deactivate(userId: string) {
+  async function toggleActive(userId: string, isActive: boolean) {
     setError(null);
     try {
-      await apiPatch(`/api/company/users/${userId}`, { isActive: false });
+      await apiPatch(`/api/company/users/${userId}`, { isActive });
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not deactivate");
+      setError(err instanceof Error ? err.message : "Could not update user status");
+    }
+  }
+
+  async function changeRole(userId: string, role: string) {
+    setError(null);
+    try {
+      await apiPatch(`/api/company/users/${userId}`, { role });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update role");
     }
   }
 
@@ -202,7 +212,7 @@ function CompanyProfile() {
 
           <ul className="mt-5 divide-y divide-line">
             {users.map((person) => (
-              <li key={person.id} className="flex items-center justify-between gap-3 py-2">
+              <li key={person.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
                 <span>
                   <span className="block text-[13.5px] font-medium text-ink">
                     {person.name || person.email}
@@ -212,11 +222,37 @@ function CompanyProfile() {
                     {person.isActive ? "" : " · inactive"}
                   </span>
                 </span>
-                {person.isActive ? (
-                  <Button type="button" size="compact" onClick={() => deactivate(person.id)}>
-                    Deactivate
-                  </Button>
-                ) : null}
+                <div className="flex items-center gap-2">
+                  <select
+                    value={person.role}
+                    onChange={(e) => changeRole(person.id, e.target.value)}
+                    className="h-8 rounded-lg border border-line bg-white px-2 text-xs text-ink"
+                  >
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {role.replaceAll("_", " ")}
+                      </option>
+                    ))}
+                  </select>
+                  {person.isActive ? (
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="secondary"
+                      onClick={() => toggleActive(person.id, false)}
+                    >
+                      Deactivate
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="compact"
+                      onClick={() => toggleActive(person.id, true)}
+                    >
+                      Reactivate
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

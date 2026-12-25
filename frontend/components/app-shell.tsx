@@ -16,6 +16,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -170,6 +171,12 @@ export function AppShell({
               <div className="font-display text-[12.5px] font-medium text-ink">
                 {user?.name || "Account"}
               </div>
+              <Link
+                href="/profile"
+                className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-brand hover:underline mr-3"
+              >
+                Profile
+              </Link>
               <button
                 type="button"
                 onClick={async () => {

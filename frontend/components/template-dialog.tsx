@@ -13,9 +13,13 @@ import type { Document, Template, TemplateField } from "@/lib/types";
 /** Start a document from a template by filling its structured fields. */
 export function TemplateDialog({
   template,
+  employeeId,
+  employeePrefill,
   onClose,
 }: {
   template: Template | null;
+  employeeId?: string | null;
+  employeePrefill?: Record<string, string>;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -30,7 +34,10 @@ export function TemplateDialog({
     setError(null);
     setValues(
       Object.fromEntries(
-        template.fields.map((field) => [field.key, field.default ?? ""]),
+        template.fields.map((field) => [
+          field.key,
+          employeePrefill?.[field.key] ?? field.default ?? "",
+        ]),
       ),
     );
   }
@@ -55,6 +62,7 @@ export function TemplateDialog({
       const document = await apiPost<Document>("/api/documents", {
         templateId: template.id,
         source: values,
+        ...(employeeId ? { employeeId } : {}),
       });
       router.push(`/documents/${document.id}`);
     } catch (err) {

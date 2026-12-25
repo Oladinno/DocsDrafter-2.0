@@ -133,6 +133,32 @@ export function AuthCard({
             {busy ? "Please wait…" : isLogin ? "Sign in" : "Register company"}
           </Button>
 
+          {isLogin && (
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = window.prompt("Enter your account email for password reset:");
+                  if (!target?.trim()) return;
+                  try {
+                    const res = await fetch("/api/auth/forgot-password", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ email: target.trim() }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    alert(data.message || "If an account exists, reset instructions have been sent.");
+                  } catch {
+                    alert("Could not submit password reset request.");
+                  }
+                }}
+                className="text-[12.5px] font-medium text-brand hover:underline"
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
+
           <p className="mt-4 text-center text-[13px] text-muted">
             {isLogin ? "No account yet?" : "Already have an account?"}{" "}
             <Link

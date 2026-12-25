@@ -65,9 +65,17 @@ export default function EmployeesPage() {
   const [newFirstName, setNewFirstName] = React.useState("");
   const [newLastName, setNewLastName] = React.useState("");
   const [newEmail, setNewEmail] = React.useState("");
+  const [newPhone, setNewPhone] = React.useState("");
   const [newJobTitle, setNewJobTitle] = React.useState("");
   const [newDeptId, setNewDeptId] = React.useState("");
-  const [newSalary, setNewSalary] = React.useState("7500000");
+  const [newManagerId, setNewManagerId] = React.useState("");
+  const [newHireDate, setNewHireDate] = React.useState("");
+  const [newStatus, setNewStatus] = React.useState("active");
+  const [newType, setNewType] = React.useState("full_time");
+  const [newCurrency, setNewCurrency] = React.useState("USD");
+  const [newSalary, setNewSalary] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const PAGE_SIZE = 20;
 
   const loadData = React.useCallback(async () => {
     try {
@@ -92,24 +100,31 @@ export default function EmployeesPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const code = `EMP-${Math.floor(100 + Math.random() * 900)}`;
+      const code = `EMP-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
       await api.post("/api/employees", {
         employeeCode: code,
         firstName: newFirstName,
         lastName: newLastName,
         email: newEmail,
+        phone: newPhone || null,
         jobTitle: newJobTitle,
         departmentId: newDeptId || null,
+        managerId: newManagerId || null,
+        hireDate: newHireDate || null,
         salary: Number(newSalary) || null,
-        currency: "NGN",
-        employmentStatus: "active",
-        employmentType: "full_time",
+        currency: newCurrency,
+        employmentStatus: newStatus,
+        employmentType: newType,
       });
       setShowCreateModal(false);
       setNewFirstName("");
       setNewLastName("");
       setNewEmail("");
+      setNewPhone("");
       setNewJobTitle("");
+      setNewManagerId("");
+      setNewHireDate("");
+      setNewSalary("");
       await loadData();
     } catch (err: any) {
       alert(err.message || "Failed to create employee");
@@ -374,7 +389,9 @@ export default function EmployeesPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((emp) => (
+                filtered
+                  .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+                  .map((emp) => (
                   <tr key={emp.id} className="hover:bg-canvas/30 transition-colors">
                     <td className="px-6 py-4">
                       <button
@@ -455,6 +472,37 @@ export default function EmployeesPage() {
               )}
             </tbody>
           </table>
+          {filtered.length > PAGE_SIZE && (
+            <div className="flex items-center justify-between border-t border-line bg-canvas/30 px-4 py-3 text-xs text-muted">
+              <span>
+                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} of{" "}
+                {filtered.length}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="secondary"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <span>
+                  Page {page} of {Math.ceil(filtered.length / PAGE_SIZE)}
+                </span>
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="secondary"
+                  disabled={page * PAGE_SIZE >= filtered.length}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -532,15 +580,94 @@ export default function EmployeesPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-ink">Annual Base Salary (₦ NGN)</label>
-                <input
-                  type="number"
-                  value={newSalary}
-                  onChange={(e) => setNewSalary(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
-                  placeholder="7500000"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs font-medium text-ink">Phone (optional)</label>
+                  <input
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                    placeholder="+1 555 0100"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Hire Date</label>
+                  <input
+                    type="date"
+                    value={newHireDate}
+                    onChange={(e) => setNewHireDate(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="text-xs font-medium text-ink">Status</label>
+                  <select
+                    value={newStatus}
+                    onChange={(e) => setNewStatus(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-sm sm:h-9"
+                  >
+                    <option value="active">Active</option>
+                    <option value="onboarding">Onboarding</option>
+                    <option value="on_leave">On Leave</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Type</label>
+                  <select
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-sm sm:h-9"
+                  >
+                    <option value="full_time">Full Time</option>
+                    <option value="part_time">Part Time</option>
+                    <option value="contract">Contract</option>
+                    <option value="intern">Intern</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Manager</label>
+                  <select
+                    value={newManagerId}
+                    onChange={(e) => setNewManagerId(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-sm sm:h-9"
+                  >
+                    <option value="">None</option>
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.firstName} {emp.lastName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-medium text-ink">Annual Base Salary</label>
+                  <input
+                    type="number"
+                    value={newSalary}
+                    onChange={(e) => setNewSalary(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                    placeholder="85000"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Currency</label>
+                  <select
+                    value={newCurrency}
+                    onChange={(e) => setNewCurrency(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line bg-white px-3 text-sm sm:h-9"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="NGN">NGN</option>
+                    <option value="GBP">GBP</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                </div>
               </div>
 
               <div className="mt-6 flex flex-wrap justify-end gap-2">
