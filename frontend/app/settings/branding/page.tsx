@@ -27,17 +27,47 @@ type Letterhead = {
   category: string;
   is_default: boolean;
   header_layout: string;
+  logo_position: string;
+  name_position: string;
   header_alignment: string;
+  header_spacing: number;
+  show_contact_in_header: boolean;
   footer_text: string;
+  show_contact_in_footer: boolean;
+  show_website_in_footer: boolean;
+  show_page_numbers: boolean;
   confidentiality_notice: string;
   reference_prefix: string;
 };
+
+function letterheadPayload(lh: Letterhead, overrides: Partial<Letterhead> = {}) {
+  const merged = { ...lh, ...overrides };
+  return {
+    name: merged.name,
+    category: merged.category,
+    is_default: merged.is_default,
+    header_layout: merged.header_layout,
+    logo_position: merged.logo_position,
+    name_position: merged.name_position,
+    header_alignment: merged.header_alignment,
+    header_spacing: merged.header_spacing,
+    show_contact_in_header: merged.show_contact_in_header,
+    footer_text: merged.footer_text,
+    show_contact_in_footer: merged.show_contact_in_footer,
+    show_website_in_footer: merged.show_website_in_footer,
+    show_page_numbers: merged.show_page_numbers,
+    confidentiality_notice: merged.confidentiality_notice,
+    reference_prefix: merged.reference_prefix,
+  };
+}
 
 export default function BrandingSettingsPage() {
   const [branding, setBranding] = React.useState<Branding | null>(null);
   const [letterheads, setLetterheads] = React.useState<Letterhead[]>([]);
   const [saving, setSaving] = React.useState(false);
   const [savedMsg, setSavedMsg] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [logoVersion, setLogoVersion] = React.useState(0);
 
   const [lhName, setLhName] = React.useState("");
   const [lhLayout, setLhLayout] = React.useState("logo_left");
@@ -47,12 +77,17 @@ export default function BrandingSettingsPage() {
   const logoInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const load = React.useCallback(async () => {
-    const [b, lhs] = await Promise.all([
-      api<Branding>("/api/company/branding"),
-      api<Letterhead[]>("/api/company/branding/letterheads"),
-    ]);
-    setBranding(b);
-    setLetterheads(lhs);
+    try {
+      const [b, lhs] = await Promise.all([
+        api<Branding>("/api/company/branding"),
+        api<Letterhead[]>("/api/company/branding/letterheads"),
+      ]);
+      setBranding(b);
+      setLetterheads(lhs);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load branding");
+    }
   }, []);
 
   React.useEffect(() => {
@@ -64,6 +99,7 @@ export default function BrandingSettingsPage() {
     if (!branding) return;
     setSaving(true);
     setSavedMsg("");
+    setError(null);
     try {
       const updated = await api<Branding>("/api/company/branding", {
         method: "PATCH",
@@ -81,6 +117,8 @@ export default function BrandingSettingsPage() {
       });
       setBranding(updated);
       setSavedMsg("Branding saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save branding");
     } finally {
       setSaving(false);
     }
@@ -100,31 +138,58 @@ export default function BrandingSettingsPage() {
       headers: csrf ? { "X-CSRF-Token": decodeURIComponent(csrf) } : {},
       body: form,
     });
-    if (res.ok) {
-      await load();
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Logo upload failed" }));
+      setError(err.detail || "Logo upload failed");
+      return;
     }
+    setLogoVersion((version) => version + 1);
+    await load();
   }
 
   async function createLetterhead(e: React.FormEvent) {
     e.preventDefault();
     if (!lhName.trim()) return;
-    await api("/api/company/branding/letterheads", {
-      method: "POST",
-      body: JSON.stringify({
-        name: lhName.trim(),
-        header_layout: lhLayout,
-        footer_text: lhFooter,
-        is_default: lhDefault,
-      }),
-    });
-    setLhName("");
-    setLhFooter("");
-    await load();
+    setError(null);
+    try {
+      await api("/api/company/branding/letterheads", {
+        method: "POST",
+        body: JSON.stringify({
+          name: lhName.trim(),
+          header_layout: lhLayout,
+          footer_text: lhFooter,
+          is_default: lhDefault,
+        }),
+      });
+      setLhName("");
+      setLhFooter("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create letterhead");
+    }
+  }
+
+  async function makeDefaultLetterhead(lh: Letterhead) {
+    setError(null);
+    try {
+      await api(`/api/company/branding/letterheads/${lh.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(letterheadPayload(lh, { is_default: true })),
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update letterhead");
+    }
   }
 
   async function deleteLetterhead(id: string) {
-    await api(`/api/company/branding/letterheads/${id}`, { method: "DELETE" });
-    await load();
+    setError(null);
+    try {
+      await api(`/api/company/branding/letterheads/${id}`, { method: "DELETE" });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete letterhead");
+    }
   }
 
   return (
@@ -140,13 +205,19 @@ export default function BrandingSettingsPage() {
           </p>
         </div>
 
+        {error ? (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+
         {branding && (
           <form onSubmit={(e) => void saveBranding(e)} className="rounded-xl border border-line bg-surface p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
               <div className="flex items-center gap-4">
                 {branding.has_logo ? (
                   <img
-                    src={`/api/company/branding/logo?t=${Date.now()}`}
+                    src={`/api/company/branding/logo?v=${logoVersion}`}
                     alt="Company logo"
                     className="h-14 w-14 rounded-lg border border-line object-contain bg-white p-1"
                   />
@@ -263,7 +334,7 @@ export default function BrandingSettingsPage() {
 
         <div className="rounded-xl border border-line bg-surface p-6 space-y-5">
           <h2 className="text-lg font-semibold text-ink">Letterhead Templates</h2>
-          <form onSubmit={(e) => void createLetterhead(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end">
+          <form onSubmit={(e) => void createLetterhead(e)} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-2 lg:grid-cols-5">
             <div>
               <label className="text-xs font-medium text-muted">Name</label>
               <input
@@ -296,6 +367,15 @@ export default function BrandingSettingsPage() {
                 className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink"
               />
             </div>
+            <label className="flex min-h-10 items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={lhDefault}
+                onChange={(e) => setLhDefault(e.target.checked)}
+                className="h-4 w-4 rounded border-line"
+              />
+              Default letterhead
+            </label>
             <Button type="submit">
               <Plus className="mr-2 h-4 w-4" /> Add Letterhead
             </Button>
@@ -315,9 +395,16 @@ export default function BrandingSettingsPage() {
                     Layout: {lh.header_layout} · Footer: {lh.footer_text || "—"}
                   </div>
                 </div>
-                <Button variant="ghost" size="compact" onClick={() => void deleteLetterhead(lh.id)}>
-                  <Trash2 className="h-4 w-4 text-red-500" />
-                </Button>
+                <div className="flex items-center gap-2">
+                  {!lh.is_default && (
+                    <Button variant="secondary" size="compact" onClick={() => void makeDefaultLetterhead(lh)}>
+                      Set default
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="compact" onClick={() => void deleteLetterhead(lh.id)}>
+                    <Trash2 className="h-4 w-4 text-red-500" />
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

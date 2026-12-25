@@ -1,14 +1,12 @@
 "use client";
 
 import {
-  Archive,
   Download,
   Eye,
   FileText,
   Folder,
   FolderPlus,
   History,
-  Plus,
   RotateCcw,
   Search,
   Trash2,
@@ -80,6 +78,7 @@ export default function RepositoryPage() {
   const [files, setFiles] = React.useState<RepoFile[]>([]);
   const [categories, setCategories] = React.useState<Category[]>([]);
   const [currentFolderId, setCurrentFolderId] = React.useState<string | null>(null);
+  const [folderTrail, setFolderTrail] = React.useState<{ id: string; name: string }[]>([]);
   const [search, setSearch] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -98,12 +97,15 @@ export default function RepositoryPage() {
   const loadData = React.useCallback(async () => {
     setLoading(true);
     try {
+      const fileParams = new URLSearchParams({
+        q: search,
+        category_slug: selectedCategory,
+        folder_id: currentFolderId ?? "",
+      });
       const [ov, flds, fls, cats] = await Promise.all([
         api<RepoOverview>("/api/repository/overview"),
         api<RepoFolder[]>(`/api/repository/folders?parent_id=${currentFolderId ?? ""}`),
-        api<{ items: RepoFile[] }>(
-          `/api/repository/files?q=${encodeURIComponent(search)}&category_slug=${encodeURIComponent(selectedCategory)}${currentFolderId ? `&folder_id=${currentFolderId}` : ""}`
-        ),
+        api<{ items: RepoFile[] }>(`/api/repository/files?${fileParams.toString()}`),
         api<Category[]>("/api/repository/categories"),
       ]);
       setOverview(ov);
@@ -118,6 +120,22 @@ export default function RepositoryPage() {
   React.useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  function openFolder(folder: RepoFolder) {
+    setFolderTrail((prev) => [...prev, { id: folder.id, name: folder.name }]);
+    setCurrentFolderId(folder.id);
+  }
+
+  function goToFolderIndex(index: number) {
+    const next = folderTrail.slice(0, index + 1);
+    setFolderTrail(next);
+    setCurrentFolderId(next[next.length - 1]?.id ?? null);
+  }
+
+  function goToRoot() {
+    setFolderTrail([]);
+    setCurrentFolderId(null);
+  }
 
   async function handleCreateFolder(e: React.FormEvent) {
     e.preventDefault();
@@ -260,19 +278,40 @@ export default function RepositoryPage() {
               </option>
             ))}
           </select>
-          {currentFolderId && (
-            <Button variant="ghost" onClick={() => setCurrentFolderId(null)}>
-              Back to Root
-            </Button>
-          )}
         </div>
+
+        <nav aria-label="Folder breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-muted">
+          <button
+            type="button"
+            onClick={goToRoot}
+            className={currentFolderId ? "rounded px-1.5 py-0.5 hover:bg-surface hover:text-ink" : "rounded px-1.5 py-0.5 font-medium text-ink"}
+          >
+            All Files
+          </button>
+          {folderTrail.map((entry, index) => (
+            <React.Fragment key={entry.id}>
+              <span aria-hidden>/</span>
+              <button
+                type="button"
+                onClick={() => goToFolderIndex(index)}
+                className={
+                  index === folderTrail.length - 1
+                    ? "rounded px-1.5 py-0.5 font-medium text-ink"
+                    : "rounded px-1.5 py-0.5 hover:bg-surface hover:text-ink"
+                }
+              >
+                {entry.name}
+              </button>
+            </React.Fragment>
+          ))}
+        </nav>
 
         {folders.length > 0 && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {folders.map((folder) => (
               <button
                 key={folder.id}
-                onClick={() => setCurrentFolderId(folder.id)}
+                onClick={() => openFolder(folder)}
                 className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left hover:border-brand"
               >
                 <Folder className="h-5 w-5 text-brand" />

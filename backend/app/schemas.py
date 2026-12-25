@@ -307,7 +307,16 @@ class DocumentStatsOut(APIModel):
 
 
 class AIGenerateIn(APIModel):
-    operation: Literal["draft", "rewrite", "expand", "summarize"]
+    operation: Literal[
+        "draft",
+        "rewrite",
+        "expand",
+        "summarize",
+        "improve_grammar",
+        "make_professional",
+        "formalize",
+        "simplify",
+    ]
     document_id: str | None = None
     prompt: str = Field(default="", max_length=8000)
     selection: str = Field(default="", max_length=20000)

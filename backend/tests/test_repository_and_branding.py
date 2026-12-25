@@ -95,6 +95,51 @@ def test_repository_upload_versions_and_isolation(client: TestClient):
     assert cross.status_code == 404
 
 
+def test_company_template_duplicate_patch_and_delete(client: TestClient):
+    csrf, _ = _register_and_activate(client, "tpladmin@a.com", "Template Co")
+
+    created = client.post(
+        "/api/templates",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "name": "Custom Memo",
+            "description": "Internal memo",
+            "category": "HR",
+            "structure": {
+                "type": "doc",
+                "content": [
+                    {"type": "paragraph", "content": [{"type": "text", "text": "Memo body"}]}
+                ],
+            },
+        },
+    )
+    assert created.status_code == 201, created.text
+    template_id = created.json()["id"]
+
+    dup = client.post(
+        f"/api/templates/{template_id}/duplicate",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert dup.status_code == 201, dup.text
+    dup_id = dup.json()["id"]
+    assert dup_id != template_id
+    assert dup.json()["name"].endswith("(Copy)")
+
+    patched = client.patch(
+        f"/api/templates/{dup_id}",
+        headers={"X-CSRF-Token": csrf},
+        json={"name": "Renamed Memo"},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["name"] == "Renamed Memo"
+
+    deleted = client.delete(
+        f"/api/templates/{dup_id}",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert deleted.status_code == 204
+
+
 def test_company_branding_and_letterheads(client: TestClient):
     csrf, _ = _register_and_activate(client, "brand@a.com", "Brand Co")
 

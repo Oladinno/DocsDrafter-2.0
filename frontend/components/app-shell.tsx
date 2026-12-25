@@ -5,10 +5,12 @@ import {
   Briefcase,
   Building2,
   FileText,
+  FolderOpen,
   LayoutDashboard,
   LayoutTemplate,
   LogOut,
   Menu,
+  Palette,
   Search,
   Sparkles,
   Users,
@@ -97,6 +99,9 @@ export function AppShell({
                 { href: "/templates", label: "Templates", icon: LayoutTemplate },
               ]
             : []),
+          ...(company?.documentsEnabled && canDirectory
+            ? [{ href: "/repository", label: "Repository", icon: FolderOpen }]
+            : []),
           ...(company?.employeesEnabled && canDirectory
             ? [{ href: "/employees", label: "Employees", icon: Users }]
             : []),
@@ -104,7 +109,10 @@ export function AppShell({
             ? [{ href: "/recruitment", label: "Recruitment", icon: Briefcase }]
             : []),
           ...(hrAdmin
-            ? [{ href: "/company", label: "Company", icon: Building2 }]
+            ? [
+                { href: "/company", label: "Company", icon: Building2 },
+                { href: "/settings/branding", label: "Branding", icon: Palette },
+              ]
             : []),
         ];
 

@@ -63,6 +63,17 @@ def test_summarize_returns_bullets(client: TestClient) -> None:
     assert kinds == ["bulletList"]
 
 
+def test_style_operations_are_available_and_accepted(client: TestClient) -> None:
+    register(client)
+    response = client.get("/api/ai/operations")
+    assert response.status_code == 200, response.text
+    ids = {item["id"] for item in response.json()["items"]}
+    assert {"improve_grammar", "make_professional", "formalize", "simplify"} <= ids
+    for operation in ("improve_grammar", "make_professional", "formalize", "simplify"):
+        job = _generate(client, operation=operation, selection="teh report is bad.")
+        assert job["status"] == "succeeded", job.get("error")
+
+
 def test_ai_requires_authentication(client: TestClient) -> None:
     response = client.post(
         "/api/ai/generate",

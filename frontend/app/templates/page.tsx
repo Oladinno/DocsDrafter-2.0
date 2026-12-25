@@ -1,13 +1,13 @@
 "use client";
 
-import { Eye, LayoutTemplate, Plus, X } from "lucide-react";
+import { Copy, Eye, LayoutTemplate, Plus, Trash2, X } from "lucide-react";
 import * as React from "react";
 
 import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
 import { TemplateDialog } from "@/components/template-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge, EmptyState, Spinner } from "@/components/ui/card";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import type { Template } from "@/lib/types";
 
 export default function TemplatesPage() {
@@ -79,6 +79,28 @@ function Templates() {
       alert(err instanceof Error ? err.message : "Failed to create template");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleDuplicateTemplate(template: Template) {
+    try {
+      await apiPost<Template>(`/api/templates/${template.id}/duplicate`);
+      const updated = await loadTemplates(query);
+      setTemplates(updated);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to duplicate template");
+    }
+  }
+
+  async function handleDeleteTemplate(template: Template) {
+    if (template.isBuiltin) return;
+    if (!confirm(`Delete template "${template.name}"?`)) return;
+    try {
+      await apiDelete(`/api/templates/${template.id}`);
+      const updated = await loadTemplates(query);
+      setTemplates(updated);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete template");
     }
   }
 
@@ -178,21 +200,66 @@ function Templates() {
                     <p className="mt-3 line-clamp-2 text-[12.5px] leading-5 text-subtle">
                       {template.preview}
                     </p>
-                    <div className="mt-3 flex items-center justify-end">
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => handlePreview(template, e)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            handlePreview(template, e as unknown as React.MouseEvent);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs font-medium text-muted hover:bg-canvas hover:text-ink"
-                      >
-                        <Eye size={12} /> Preview
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] text-subtle">
+                        {template.isBuiltin ? "Built-in" : "Company"}
                       </span>
+                      <div className="flex items-center gap-1">
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          title="Duplicate template"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDuplicateTemplate(template);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              void handleDuplicateTemplate(template);
+                            }
+                          }}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-muted hover:bg-canvas hover:text-ink"
+                        >
+                          <Copy size={12} />
+                        </span>
+                        {!template.isBuiltin ? (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            title="Delete template"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDeleteTemplate(template);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                void handleDeleteTemplate(template);
+                              }
+                            }}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-muted hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 size={12} />
+                          </span>
+                        ) : null}
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => handlePreview(template, e)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handlePreview(template, e as unknown as React.MouseEvent);
+                            }
+                          }}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-xs font-medium text-muted hover:bg-canvas hover:text-ink"
+                        >
+                          <Eye size={12} /> Preview
+                        </span>
+                      </div>
                     </div>
                   </button>
                 ))}

@@ -14,7 +14,15 @@ import { apiGet, apiPost } from "@/lib/api";
 import type { Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Operation = "draft" | "rewrite" | "expand" | "summarize";
+type Operation =
+  | "draft"
+  | "rewrite"
+  | "expand"
+  | "summarize"
+  | "improve_grammar"
+  | "make_professional"
+  | "formalize"
+  | "simplify";
 
 const OPERATION_META: Record<
   Operation,
@@ -32,7 +40,35 @@ const OPERATION_META: Record<
     hint: "Condense the selection",
     needsPrompt: false,
   },
+  improve_grammar: {
+    label: "Fix grammar",
+    hint: "Fix grammar, spelling, and punctuation",
+    needsPrompt: false,
+  },
+  make_professional: {
+    label: "Professional",
+    hint: "Rewrite in a polished corporate HR tone",
+    needsPrompt: false,
+  },
+  formalize: {
+    label: "Formalize",
+    hint: "Use formal executive business language",
+    needsPrompt: false,
+  },
+  simplify: {
+    label: "Simplify",
+    hint: "Make the selection clearer and more concise",
+    needsPrompt: false,
+  },
 };
+
+const ALL_OPERATIONS = Object.keys(OPERATION_META) as Operation[];
+
+function isOperation(value: unknown): value is Operation {
+  return typeof value === "string" && value in OPERATION_META;
+}
+
+type OperationInfo = { id?: string; key?: string; label?: string; hint?: string };
 
 async function pollJob(id: string): Promise<Job> {
   for (let attempt = 0; attempt < 120; attempt += 1) {
@@ -63,21 +99,20 @@ export function AiPanel({
   const [error, setError] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<Job | null>(null);
   const [aiStatus, setAiStatus] = React.useState<{ provider?: string; configured?: boolean } | null>(null);
-  const [availableOps, setAvailableOps] = React.useState<Operation[]>(["draft", "rewrite", "expand", "summarize"]);
+  const [availableOps, setAvailableOps] = React.useState<Operation[]>(ALL_OPERATIONS);
 
   React.useEffect(() => {
     apiGet<{ provider?: string; configured?: boolean }>("/api/ai/status")
       .then(setAiStatus)
       .catch(() => undefined);
-    apiGet<{ operations?: { id?: string; key?: string }[] | string[] }>("/api/ai/operations")
+    apiGet<{ items?: OperationInfo[] } | OperationInfo[] | string[]>("/api/ai/operations")
       .then((res) => {
-        const list = Array.isArray(res) ? res : res?.operations;
-        if (Array.isArray(list) && list.length > 0) {
-          const ops = list
-            .map((item) => (typeof item === "string" ? item : item.id || item.key))
-            .filter((k): k is Operation => k === "draft" || k === "rewrite" || k === "expand" || k === "summarize");
-          if (ops.length > 0) setAvailableOps(ops);
-        }
+        const list = Array.isArray(res) ? res : res?.items;
+        if (!Array.isArray(list) || list.length === 0) return;
+        const ops = list
+          .map((item) => (typeof item === "string" ? item : item.id || item.key))
+          .filter(isOperation);
+        if (ops.length > 0) setAvailableOps(Array.from(new Set(ops)));
       })
       .catch(() => undefined);
   }, []);
@@ -156,7 +191,7 @@ export function AiPanel({
         ) : null}
       </div>
 
-      <div className="mb-3 grid grid-cols-4 gap-1 rounded-lg border border-line bg-white p-1 shadow-l1">
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg border border-line bg-white p-1 shadow-l1 sm:grid-cols-4">
         {availableOps.map((key) => {
           const disabled = key !== "draft" && !hasSelection;
           return (
