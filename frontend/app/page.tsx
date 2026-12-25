@@ -8,6 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { OpenJobsSection } from "@/components/landing/open-jobs";
 
 export default function Home() {
   return (
@@ -143,6 +144,8 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        <OpenJobsSection />
       </main>
 
       {/* Minimal Footer */}

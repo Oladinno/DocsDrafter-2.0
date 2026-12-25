@@ -227,7 +227,21 @@ export default function RecruitmentPage() {
               ))}
             </select>
             {selectedJob !== "all" && (
-              <Button
+              <>
+                <Button
+                  size="compact"
+                  variant="secondary"
+                  onClick={async () => {
+                    const res = await api<{ public_url: string }>(
+                      `/api/recruitment/jobs/${selectedJob}/publish`,
+                      { method: "POST" }
+                    );
+                    alert(`Published! Public link: ${window.location.origin}${res.public_url}`);
+                  }}
+                >
+                  Publish Job
+                </Button>
+                <Button
                 type="button"
                 variant="secondary"
                 className="h-11 gap-1.5 sm:h-9"
@@ -238,6 +252,7 @@ export default function RecruitmentPage() {
               >
                 <Pencil size={14} /> Edit Job
               </Button>
+              </>
             )}
           </div>
         </div>

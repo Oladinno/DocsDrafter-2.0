@@ -49,6 +49,47 @@ def _is_job_accepting(job: JobPosting) -> bool:
     return True
 
 
+@router.get("")
+def list_all_public_jobs(
+    q: str = "",
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """List published, open jobs across all active companies for the landing page."""
+    rows = db.execute(
+        select(JobPosting, Company)
+        .join(Company, JobPosting.company_id == Company.id)
+        .where(
+            Company.status == "active",
+            Company.recruitment_enabled.is_(True),
+            JobPosting.is_published.is_(True),
+            JobPosting.status == "open",
+        )
+        .order_by(JobPosting.published_at.desc(), JobPosting.created_at.desc())
+        .limit(20)
+    ).all()
+
+    out = []
+    needle = q.strip().lower()
+    for j, c in rows:
+        if not _is_job_accepting(j):
+            continue
+        if needle and needle not in j.title.lower() and needle not in c.name.lower() and needle not in j.location.lower():
+            continue
+        out.append(
+            {
+                "id": j.id,
+                "slug": j.slug or j.id,
+                "title": j.title,
+                "company_name": c.name,
+                "company_slug": c.slug,
+                "employment_type": j.employment_type,
+                "location": j.location,
+                "salary_range": j.salary_range,
+            }
+        )
+    return out
+
+
 @router.get("/{company_slug}")
 def get_career_portal(
     company_slug: str,
