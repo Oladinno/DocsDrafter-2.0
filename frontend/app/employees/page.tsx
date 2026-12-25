@@ -175,8 +175,8 @@ export default function EmployeesPage() {
         </div>
 
         {/* Employee Directory Table */}
-        <div className="overflow-hidden rounded-xl border border-line bg-white shadow-xs">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-xl border border-line bg-white shadow-xs">
+          <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-line bg-canvas/50 text-xs font-semibold uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-6 py-3.5">Employee</th>
@@ -255,15 +255,16 @@ export default function EmployeesPage() {
 
       {/* Add Employee Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
+          <div className="flex min-h-full items-center justify-center">
+            <div className="my-6 w-full max-w-lg rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
             <h2 className="text-lg font-semibold text-ink">Add New Employee</h2>
             <p className="mt-1 text-sm text-muted">
               Create an employee profile to link contracts, agreements, and track employment.
             </p>
 
             <form onSubmit={handleCreate} className="mt-5 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="text-xs font-medium text-ink">First Name</label>
                   <input
@@ -298,7 +299,7 @@ export default function EmployeesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="text-xs font-medium text-ink">Job Title</label>
                   <input
@@ -337,7 +338,7 @@ export default function EmployeesPage() {
                 />
               </div>
 
-              <div className="mt-6 flex justify-end gap-2">
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -348,6 +349,7 @@ export default function EmployeesPage() {
                 <Button type="submit">Create Employee</Button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

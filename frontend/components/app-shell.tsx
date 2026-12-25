@@ -8,9 +8,11 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   LogOut,
+  Menu,
   Search,
   Sparkles,
   Users,
+  X,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
@@ -31,6 +33,23 @@ export function AppShell({
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [menuPath, setMenuPath] = React.useState(pathname);
+
+  // Close the mobile menu when the route changes (render-phase reset).
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMenuOpen(false);
+  }
+
+  React.useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   React.useEffect(() => {
     if (loading) return;
@@ -89,53 +108,51 @@ export function AppShell({
             : []),
         ];
 
+  const isActive = (href: string) =>
+    href === "/platform"
+      ? pathname === "/platform" || pathname?.startsWith("/platform/companies")
+      : pathname === href || pathname?.startsWith(`${href}/`);
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-4 px-4 sm:px-6">
-          <a href={user ? homePath(user) : "/dashboard"} className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-white">
+        <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-3 sm:gap-4 sm:px-6">
+          <a href={user ? homePath(user) : "/dashboard"} className="flex min-w-0 items-center gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-white">
               <Sparkles size={15} />
             </span>
-            <div className="flex flex-col">
-              <span className="font-display text-[15px] font-semibold tracking-tight text-ink">
-                DocsDrafter{" "}
-                <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand uppercase tracking-wider">
-                  {company?.name || (role === "super_admin" ? "Platform" : "HRMS")}
-                </span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-display text-[15px] font-semibold tracking-tight text-ink">
+                DocsDrafter
               </span>
-            </div>
+              <span className="hidden shrink-0 rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand uppercase tracking-wider sm:inline">
+                {company?.name || (role === "super_admin" ? "Platform" : "HRMS")}
+              </span>
+            </span>
           </a>
 
           <nav className="ml-2 hidden items-center gap-1 sm:flex">
-            {nav.map((item) => {
-              const active =
-                item.href === "/platform"
-                  ? pathname === "/platform" ||
-                    pathname?.startsWith("/platform/companies")
-                  : pathname === item.href || pathname?.startsWith(`${item.href}/`);
-              return (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-display text-[13px] font-medium transition-colors",
-                    active
-                      ? "bg-lavender text-brand"
-                      : "text-muted hover:bg-canvas hover:text-ink",
-                  )}
-                >
-                  <item.icon size={14} />
-                  {item.label}
-                </a>
-              );
-            })}
+            {nav.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-display text-[13px] font-medium transition-colors",
+                  isActive(item.href)
+                    ? "bg-lavender text-brand"
+                    : "text-muted hover:bg-canvas hover:text-ink",
+                )}
+              >
+                <item.icon size={14} />
+                {item.label}
+              </a>
+            ))}
           </nav>
 
           <div className="flex-1" />
 
           {search ? <div className="hidden md:block">{search}</div> : null}
-          {actions}
+          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
 
           <div className="hidden items-center gap-2 border-l border-line pl-3 sm:flex">
             <div className="flex h-7 w-7 items-center justify-center rounded-full bg-lavender font-display text-[11px] font-semibold text-brand">
@@ -157,7 +174,69 @@ export function AppShell({
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-ink shadow-l1 sm:hidden"
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
+
+        {menuOpen ? (
+          <div
+            id="mobile-menu"
+            className="max-h-[calc(100vh-3.5rem)] overflow-y-auto border-t border-line bg-white px-4 py-3 sm:hidden"
+          >
+            {search ? (
+              <div className="mb-3 [&_input]:w-full [&_input]:focus:w-full">{search}</div>
+            ) : null}
+            <nav className="flex flex-col gap-1" aria-label="Main">
+              {nav.map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMenuOpen(false)}
+                  className={cn(
+                    "flex min-h-11 items-center gap-2 rounded-lg px-3 font-display text-[14px] font-medium transition-colors",
+                    isActive(item.href)
+                      ? "bg-lavender text-brand"
+                      : "text-muted hover:bg-canvas hover:text-ink",
+                  )}
+                >
+                  <item.icon size={16} />
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <div className="min-w-0">
+                <div className="truncate font-display text-[13px] font-medium text-ink">
+                  {user?.name || user?.email || "Account"}
+                </div>
+                <div className="truncate text-[12px] text-subtle">
+                  {user?.email || company?.name || ""}
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                className="shrink-0"
+                onClick={async () => {
+                  setMenuOpen(false);
+                  await logout();
+                  router.push("/login");
+                }}
+              >
+                <LogOut size={14} /> Sign out
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </header>
 
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
@@ -171,10 +250,12 @@ export function SearchInput({
   value,
   onChange,
   placeholder = "Search",
+  className,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  className?: string;
 }) {
   return (
     <div className="relative">
@@ -186,7 +267,10 @@ export function SearchInput({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="focus-ring h-9 w-56 rounded-lg border border-line bg-white pl-8 pr-3 text-[13.5px] text-ink placeholder:text-subtle shadow-l1 transition-all focus:w-72"
+        className={cn(
+          "focus-ring h-9 w-56 rounded-lg border border-line bg-white pl-8 pr-3 text-[13.5px] text-ink placeholder:text-subtle shadow-l1 transition-all focus:w-72",
+          className,
+        )}
       />
     </div>
   );

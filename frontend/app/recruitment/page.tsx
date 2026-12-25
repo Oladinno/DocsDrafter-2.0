@@ -142,12 +142,12 @@ export default function RecruitmentPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted">Filter Opening:</span>
             <select
               value={selectedJob}
               onChange={(e) => setSelectedJob(e.target.value)}
-              className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
+              className="h-9 min-w-0 max-w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
             >
               <option value="all">All Openings ({jobs.length})</option>
               {jobs.map((j) => (
@@ -253,8 +253,9 @@ export default function RecruitmentPage() {
 
       {/* Offer Letter Generation Modal */}
       {offerCandidate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
+          <div className="flex min-h-full items-center justify-center">
+            <div className="my-6 w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
             <div className="flex items-center gap-2 text-brand">
               <Sparkles size={18} />
               <h2 className="text-lg font-semibold text-ink">Generate Offer Letter</h2>
@@ -293,7 +294,7 @@ export default function RecruitmentPage() {
                 💡 This automatically populates the standard Offer Letter template and links it to this candidate's personnel file.
               </div>
 
-              <div className="mt-6 flex justify-end gap-2">
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -307,14 +308,16 @@ export default function RecruitmentPage() {
                 </Button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
 
       {/* Create Requisition Modal */}
       {showJobModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
+          <div className="flex min-h-full items-center justify-center">
+            <div className="my-6 w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
             <h2 className="text-lg font-semibold text-ink">New Job Requisition</h2>
             <form onSubmit={handleCreateJob} className="mt-4 space-y-4">
               <div>
@@ -356,7 +359,7 @@ export default function RecruitmentPage() {
                   placeholder="Key responsibilities and qualifications..."
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -367,6 +370,7 @@ export default function RecruitmentPage() {
                 <Button type="submit">Publish Job</Button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

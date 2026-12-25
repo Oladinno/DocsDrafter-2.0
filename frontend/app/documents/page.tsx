@@ -98,9 +98,9 @@ function Documents() {
     >
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <section>
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h1 className="font-display text-[20px] font-semibold text-ink">Documents</h1>
-            <div className="flex gap-1 rounded-lg border border-line bg-white p-0.5 shadow-l1">
+            <div className="flex max-w-full gap-1 overflow-x-auto rounded-lg border border-line bg-white p-0.5 shadow-l1">
               {statuses.map((item) => (
                 <button
                   key={item.value}
@@ -108,8 +108,8 @@ function Documents() {
                   onClick={() => setStatus(item.value)}
                   className={
                     status === item.value
-                      ? "rounded-md bg-lavender px-2.5 py-1 font-display text-[12px] font-medium text-brand"
-                      : "rounded-md px-2.5 py-1 font-display text-[12px] font-medium text-muted transition-colors hover:text-ink"
+                      ? "shrink-0 whitespace-nowrap rounded-md bg-lavender px-2.5 py-1 font-display text-[12px] font-medium text-brand"
+                      : "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 font-display text-[12px] font-medium text-muted transition-colors hover:text-ink"
                   }
                 >
                   {item.label}
