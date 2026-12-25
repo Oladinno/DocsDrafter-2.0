@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Plus } from "lucide-react";
+import { FileText, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -8,7 +8,7 @@ import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
 import { TemplateDialog } from "@/components/template-dialog";
 import { Badge, Card, EmptyState, Spinner } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import type { Document, DocumentSummary, Template } from "@/lib/types";
 import { statusMeta } from "@/lib/status";
 
@@ -69,6 +69,17 @@ function Documents() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create document");
       setCreating(false);
+    }
+  }
+
+  async function deleteDocument(doc: DocumentSummary, e: React.MouseEvent) {
+    e.stopPropagation();
+    if (!confirm(`Delete "${doc.title}"? This cannot be undone.`)) return;
+    try {
+      await apiDelete(`/api/documents/${doc.id}`);
+      setDocuments((prev) => (prev ? prev.filter((d) => d.id !== doc.id) : prev));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete document");
     }
   }
 
@@ -169,6 +180,21 @@ function Documents() {
                   <Badge className={statusMeta(doc.status).className}>
                     {statusMeta(doc.status).label}
                   </Badge>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    title="Delete document"
+                    onClick={(e) => deleteDocument(doc, e)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        deleteDocument(doc, e as unknown as React.MouseEvent);
+                      }
+                    }}
+                    className="ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-subtle hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 size={14} />
+                  </span>
                 </button>
               ))}
             </Card>

@@ -1,12 +1,13 @@
 "use client";
 
-import { LayoutTemplate } from "lucide-react";
+import { Eye, LayoutTemplate, Plus, X } from "lucide-react";
 import * as React from "react";
 
 import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
 import { TemplateDialog } from "@/components/template-dialog";
+import { Button } from "@/components/ui/button";
 import { Badge, EmptyState, Spinner } from "@/components/ui/card";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import type { Template } from "@/lib/types";
 
 export default function TemplatesPage() {
@@ -21,12 +22,25 @@ function Templates() {
   const [templates, setTemplates] = React.useState<Template[] | null>(null);
   const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState<Template | null>(null);
+  const [showCreate, setShowCreate] = React.useState(false);
+  const [newName, setNewName] = React.useState("");
+  const [newDesc, setNewDesc] = React.useState("");
+  const [newCategory, setNewCategory] = React.useState("Custom");
+  const [newBody, setNewBody] = React.useState("");
+  const [creating, setCreating] = React.useState(false);
+  const [previewTemplate, setPreviewTemplate] = React.useState<Template | null>(null);
+  const [previewText, setPreviewText] = React.useState<string>("");
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+
+  const loadTemplates = React.useCallback((q: string) => {
+    const params = q ? `?q=${encodeURIComponent(q)}` : "";
+    return apiGet<Template[]>(`/api/templates${params}`);
+  }, []);
 
   React.useEffect(() => {
-    const params = query ? `?q=${encodeURIComponent(query)}` : "";
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      apiGet<Template[]>(`/api/templates${params}`)
+      loadTemplates(query)
         .then((data) => !cancelled && setTemplates(data))
         .catch(() => !cancelled && setTemplates([]));
     }, 200);
@@ -34,7 +48,57 @@ function Templates() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, loadTemplates]);
+
+  async function handleCreateTemplate(e: React.FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    try {
+      const paragraphs = (newBody || "Start writing here...")
+        .split(/\n+/)
+        .map((line) => ({
+          type: "paragraph",
+          content: line ? [{ type: "text", text: line }] : [],
+        }));
+      await apiPost<Template>("/api/templates", {
+        name: newName,
+        description: newDesc || "Custom template",
+        category: newCategory || "Custom",
+        icon: "file",
+        fields: [],
+        structure: { type: "doc", content: paragraphs },
+      });
+      setShowCreate(false);
+      setNewName("");
+      setNewDesc("");
+      setNewCategory("Custom");
+      setNewBody("");
+      const updated = await loadTemplates(query);
+      setTemplates(updated);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to create template");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handlePreview(template: Template, e: React.MouseEvent) {
+    e.stopPropagation();
+    setPreviewTemplate(template);
+    setPreviewText("");
+    setPreviewLoading(true);
+    try {
+      const res = await apiPost<{ plainText?: string; preview?: string }>(
+        `/api/templates/${template.id}/preview`,
+        { values: {} },
+      );
+      setPreviewText(res.plainText || res.preview || template.preview || "No preview available.");
+    } catch {
+      setPreviewText(template.preview || "Could not load preview.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
 
   const categories = React.useMemo(() => {
     if (!templates) return [];
@@ -51,6 +115,11 @@ function Templates() {
     <AppShell
       search={
         <SearchInput value={query} onChange={setQuery} placeholder="Search templates…" />
+      }
+      actions={
+        <Button onClick={() => setShowCreate(true)} className="gap-1.5">
+          <Plus size={15} /> New Template
+        </Button>
       }
     >
       <div className="mb-5">
@@ -109,6 +178,22 @@ function Templates() {
                     <p className="mt-3 line-clamp-2 text-[12.5px] leading-5 text-subtle">
                       {template.preview}
                     </p>
+                    <div className="mt-3 flex items-center justify-end">
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => handlePreview(template, e)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handlePreview(template, e as unknown as React.MouseEvent);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs font-medium text-muted hover:bg-canvas hover:text-ink"
+                      >
+                        <Eye size={12} /> Preview
+                      </span>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -118,6 +203,118 @@ function Templates() {
       )}
 
       <TemplateDialog template={active} onClose={() => setActive(null)} />
+
+      {/* Create Custom Template Modal */}
+      {showCreate && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
+          <div className="flex min-h-full items-center justify-center">
+            <div className="my-6 w-full max-w-lg rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-ink">New Custom Template</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(false)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-ink"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <form onSubmit={handleCreateTemplate} className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-medium text-ink">Template Name</label>
+                    <input
+                      required
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      className="mt-1 h-10 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                      placeholder="NDA Agreement"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-ink">Category</label>
+                    <input
+                      required
+                      value={newCategory}
+                      onChange={(e) => setNewCategory(e.target.value)}
+                      className="mt-1 h-10 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                      placeholder="Legal"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Description</label>
+                  <input
+                    value={newDesc}
+                    onChange={(e) => setNewDesc(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                    placeholder="Short summary of when to use this template"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Initial Content</label>
+                  <textarea
+                    rows={5}
+                    value={newBody}
+                    onChange={(e) => setNewBody(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-line p-3 text-sm focus:border-brand focus:outline-none"
+                    placeholder="Enter template paragraphs..."
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button type="button" variant="secondary" onClick={() => setShowCreate(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={creating}>
+                    {creating ? "Creating..." : "Create Template"}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Template Preview Modal */}
+      {previewTemplate && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
+          <div className="flex min-h-full items-center justify-center">
+            <div className="my-6 w-full max-w-lg rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-ink">{previewTemplate.name}</h2>
+                  <p className="text-xs text-muted">{previewTemplate.category}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewTemplate(null)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-canvas hover:text-ink"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-line bg-canvas/40 p-4 text-sm text-ink whitespace-pre-wrap">
+                {previewLoading ? "Loading preview..." : previewText}
+              </div>
+              <div className="mt-4 flex justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={() => setPreviewTemplate(null)}>
+                  Close
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const t = previewTemplate;
+                    setPreviewTemplate(null);
+                    setActive(t);
+                  }}
+                >
+                  Use Template
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

@@ -7,9 +7,11 @@ import {
   FileCheck,
   FileText,
   Mail,
+  Pencil,
   Plus,
   Search,
   Sparkles,
+  UserPlus,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -36,15 +38,28 @@ export default function RecruitmentPage() {
   const [loading, setLoading] = React.useState(true);
   const [selectedJob, setSelectedJob] = React.useState<string>("all");
 
-  // Create Job Modal state
+  // Create / Edit Job Modal state
   const [showJobModal, setShowJobModal] = React.useState(false);
+  const [editingJob, setEditingJob] = React.useState<JobPosting | null>(null);
   const [jobTitle, setJobTitle] = React.useState("");
+  const [jobLocation, setJobLocation] = React.useState("Remote");
+  const [jobSalaryRange, setJobSalaryRange] = React.useState("$100k - $130k");
   const [jobLocation, setJobLocation] = React.useState("Remote / Lagos");
   const [jobSalaryRange, setJobSalaryRange] = React.useState("₦8,000,000 - ₦12,000,000");
   const [jobDescription, setJobDescription] = React.useState("");
+  const [jobStatus, setJobStatus] = React.useState("open");
+
+  // Add Candidate Modal state
+  const [showCandModal, setShowCandModal] = React.useState(false);
+  const [candFirstName, setCandFirstName] = React.useState("");
+  const [candLastName, setCandLastName] = React.useState("");
+  const [candEmail, setCandEmail] = React.useState("");
+  const [candPhone, setCandPhone] = React.useState("");
+  const [candJobId, setCandJobId] = React.useState("");
 
   // Offer Letter Generation Modal State
   const [offerCandidate, setOfferCandidate] = React.useState<Candidate | null>(null);
+  const [offerSalary, setOfferSalary] = React.useState("115000");
   const [offerSalary, setOfferSalary] = React.useState("10000000");
   const [offerStartDate, setOfferStartDate] = React.useState("2026-12-01");
   const [offerGenerating, setOfferGenerating] = React.useState(false);
@@ -69,21 +84,74 @@ export default function RecruitmentPage() {
     loadData();
   }, [loadData]);
 
-  const handleCreateJob = async (e: React.FormEvent) => {
+  const openCreateJob = () => {
+    setEditingJob(null);
+    setJobTitle("");
+    setJobLocation("Remote / Lagos");
+    setJobSalaryRange("₦8,000,000 - ₦12,000,000");
+    setJobDescription("");
+    setJobStatus("open");
+    setShowJobModal(true);
+  };
+
+  const openEditJob = (job: JobPosting) => {
+    setEditingJob(job);
+    setJobTitle(job.title);
+    setJobLocation(job.location || "");
+    setJobSalaryRange(job.salaryRange || "");
+    setJobDescription(job.description || "");
+    setJobStatus(job.status || "open");
+    setShowJobModal(true);
+  };
+
+  const handleSaveJob = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.post("/api/recruitment/jobs", {
-        title: jobTitle,
-        location: jobLocation,
-        salaryRange: jobSalaryRange,
-        description: jobDescription,
-        status: "open",
-      });
+      if (editingJob) {
+        await api.patch(`/api/recruitment/jobs/${editingJob.id}`, {
+          title: jobTitle,
+          location: jobLocation,
+          salaryRange: jobSalaryRange,
+          description: jobDescription,
+          status: jobStatus,
+        });
+      } else {
+        await api.post("/api/recruitment/jobs", {
+          title: jobTitle,
+          location: jobLocation,
+          salaryRange: jobSalaryRange,
+          description: jobDescription,
+          status: "open",
+        });
+      }
       setShowJobModal(false);
+      setEditingJob(null);
       setJobTitle("");
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to create job posting");
+      alert(err.message || "Failed to save job posting");
+    }
+  };
+
+  const handleCreateCandidate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post("/api/recruitment/candidates", {
+        firstName: candFirstName,
+        lastName: candLastName,
+        email: candEmail,
+        phone: candPhone || null,
+        jobPostingId: candJobId || null,
+      });
+      setShowCandModal(false);
+      setCandFirstName("");
+      setCandLastName("");
+      setCandEmail("");
+      setCandPhone("");
+      setCandJobId("");
+      await loadData();
+    } catch (err: any) {
+      alert(err.message || "Failed to add candidate");
     }
   };
 
@@ -110,6 +178,7 @@ export default function RecruitmentPage() {
         candidateId: offerCandidate.id,
         jobPostingId: currentApp?.jobPostingId || null,
         salary: Number(offerSalary),
+        currency: "USD",
         currency: "NGN",
         startDate: offerStartDate,
         jobTitle: jobTitleToUse,
@@ -127,9 +196,14 @@ export default function RecruitmentPage() {
   return (
     <AppShell
       actions={
-        <Button onClick={() => setShowJobModal(true)} className="gap-1.5 shadow-sm">
-          <Plus size={15} /> Create Requisition
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => setShowCandModal(true)} className="gap-1.5">
+            <UserPlus size={15} /> Add Candidate
+          </Button>
+          <Button onClick={openCreateJob} className="gap-1.5 shadow-sm">
+            <Plus size={15} /> Create Requisition
+          </Button>
+        </div>
       }
     >
       <div className="space-y-6">
@@ -142,20 +216,33 @@ export default function RecruitmentPage() {
             </p>
           </div>
 
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-muted">Filter Opening:</span>
             <select
               value={selectedJob}
               onChange={(e) => setSelectedJob(e.target.value)}
-              className="h-11 min-w-0 max-w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20 sm:h-9"
+              className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
             >
               <option value="all">All Openings ({jobs.length})</option>
               {jobs.map((j) => (
                 <option key={j.id} value={j.id}>
-                  {j.title}
+                  {j.title} ({j.status})
                 </option>
               ))}
             </select>
+            {selectedJob !== "all" && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-11 gap-1.5 sm:h-9"
+                onClick={() => {
+                  const job = jobs.find((j) => j.id === selectedJob);
+                  if (job) openEditJob(job);
+                }}
+              >
+                <Pencil size={14} /> Edit Job
+              </Button>
+            )}
           </div>
         </div>
 
@@ -209,7 +296,7 @@ export default function RecruitmentPage() {
                           <div className="mt-3">
                             <Link
                               href={`/documents/${currentApp.offerDocumentId}`}
-                              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors sm:min-h-0"
+                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors"
                             >
                               <FileCheck size={13} /> View Offer Letter
                             </Link>
@@ -219,7 +306,7 @@ export default function RecruitmentPage() {
                             <button
                               type="button"
                               onClick={() => setOfferCandidate(c)}
-                              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md bg-lavender border border-brand/20 px-2.5 py-1 text-xs font-medium text-brand hover:bg-lavender/80 transition-colors sm:min-h-0"
+                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-lavender border border-brand/20 px-2.5 py-1 text-xs font-medium text-brand hover:bg-lavender/80 transition-colors"
                             >
                               <Sparkles size={13} /> Draft Offer Letter
                             </button>
@@ -232,7 +319,7 @@ export default function RecruitmentPage() {
                           <select
                             value={currentApp.stage}
                             onChange={(e) => handleMoveStage(currentApp.id, e.target.value)}
-                            className="min-h-11 rounded border border-line bg-canvas px-1.5 py-0.5 text-xs text-ink focus:outline-none sm:min-h-0"
+                            className="rounded border border-line bg-canvas px-1.5 py-0.5 text-xs text-ink focus:outline-none"
                           >
                             {STAGES.map((s) => (
                               <option key={s.key} value={s.key}>
@@ -253,9 +340,8 @@ export default function RecruitmentPage() {
 
       {/* Offer Letter Generation Modal */}
       {offerCandidate && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
-          <div className="flex min-h-full items-center justify-center">
-            <div className="my-6 w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
             <div className="flex items-center gap-2 text-brand">
               <Sparkles size={18} />
               <h2 className="text-lg font-semibold text-ink">Generate Offer Letter</h2>
@@ -268,13 +354,15 @@ export default function RecruitmentPage() {
 
             <form onSubmit={handleGenerateOffer} className="mt-5 space-y-4">
               <div>
-                <label className="text-xs font-medium text-ink">Annual Base Salary (NGN)</label>
+                <label className="text-xs font-medium text-ink">Annual Base Salary (USD)</label>
+                <label className="text-xs font-medium text-ink">Annual Base Salary (₦ NGN)</label>
                 <input
                   required
                   type="number"
                   value={offerSalary}
                   onChange={(e) => setOfferSalary(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  placeholder="120000"
                   placeholder="10000000"
                 />
               </div>
@@ -286,7 +374,7 @@ export default function RecruitmentPage() {
                   type="date"
                   value={offerStartDate}
                   onChange={(e) => setOfferStartDate(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
                 />
               </div>
 
@@ -294,7 +382,7 @@ export default function RecruitmentPage() {
                 💡 This automatically populates the standard Offer Letter template and links it to this candidate's personnel file.
               </div>
 
-              <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <div className="mt-6 flex justify-end gap-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -308,44 +396,62 @@ export default function RecruitmentPage() {
                 </Button>
               </div>
             </form>
-            </div>
           </div>
         </div>
       )}
 
       {/* Create Requisition Modal */}
       {showJobModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
-          <div className="flex min-h-full items-center justify-center">
-            <div className="my-6 w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
-            <h2 className="text-lg font-semibold text-ink">New Job Requisition</h2>
-            <form onSubmit={handleCreateJob} className="mt-4 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-ink">
+              {editingJob ? "Edit Job Requisition" : "New Job Requisition"}
+            </h2>
+            <form onSubmit={handleSaveJob} className="mt-4 space-y-4">
               <div>
                 <label className="text-xs font-medium text-ink">Job Title</label>
                 <input
                   required
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
                   placeholder="Senior Product Designer"
                 />
               </div>
-              <div>
-                <label className="text-xs font-medium text-ink">Location</label>
-                <input
-                  required
-                  value={jobLocation}
-                  onChange={(e) => setJobLocation(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
-                  placeholder="Remote / New York, NY"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs font-medium text-ink">Location</label>
+                  <input
+                    required
+                    value={jobLocation}
+                    onChange={(e) => setJobLocation(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                    placeholder="Remote / New York, NY"
+                  />
+                </div>
+                {editingJob && (
+                  <div>
+                    <label className="text-xs font-medium text-ink">Status</label>
+                    <select
+                      value={jobStatus}
+                      onChange={(e) => setJobStatus(e.target.value)}
+                      className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                    >
+                      <option value="open">Open</option>
+                      <option value="closed">Closed</option>
+                      <option value="draft">Draft</option>
+                    </select>
+                  </div>
+                )}
               </div>
               <div>
+                <label className="text-xs font-medium text-ink">Salary Range</label>
                 <label className="text-xs font-medium text-ink">Salary Range (₦)</label>
                 <input
                   value={jobSalaryRange}
                   onChange={(e) => setJobSalaryRange(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  placeholder="$110,000 - $140,000"
                   placeholder="₦8,000,000 - ₦12,000,000"
                 />
               </div>
@@ -359,7 +465,7 @@ export default function RecruitmentPage() {
                   placeholder="Key responsibilities and qualifications..."
                 />
               </div>
-              <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -367,9 +473,88 @@ export default function RecruitmentPage() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit">Publish Job</Button>
+                <Button type="submit">{editingJob ? "Save Changes" : "Publish Job"}</Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Candidate Modal */}
+      {showCandModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
+          <div className="flex min-h-full items-center justify-center">
+            <div className="my-6 w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6">
+              <h2 className="text-lg font-semibold text-ink">Add Candidate</h2>
+              <form onSubmit={handleCreateCandidate} className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-medium text-ink">First Name</label>
+                    <input
+                      required
+                      value={candFirstName}
+                      onChange={(e) => setCandFirstName(e.target.value)}
+                      className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                      placeholder="Ada"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-ink">Last Name</label>
+                    <input
+                      required
+                      value={candLastName}
+                      onChange={(e) => setCandLastName(e.target.value)}
+                      className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                      placeholder="Lovelace"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Email</label>
+                  <input
+                    required
+                    type="email"
+                    value={candEmail}
+                    onChange={(e) => setCandEmail(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                    placeholder="ada@example.com"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Phone (optional)</label>
+                  <input
+                    value={candPhone}
+                    onChange={(e) => setCandPhone(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                    placeholder="+234..."
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-ink">Job Opening</label>
+                  <select
+                    value={candJobId}
+                    onChange={(e) => setCandJobId(e.target.value)}
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
+                  >
+                    <option value="">General / No specific job</option>
+                    {jobs.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setShowCandModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit">Add Candidate</Button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

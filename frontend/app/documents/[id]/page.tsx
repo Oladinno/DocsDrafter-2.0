@@ -1,7 +1,7 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { FileText, History, Sparkles, X } from "lucide-react";
+import { FileText, History, Sparkles, Trash2, X } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -11,8 +11,8 @@ import { AiPanel } from "@/components/editor/ai-panel";
 import { ExportsPanel } from "@/components/editor/exports-panel";
 import { VersionsPanel } from "@/components/editor/versions-panel";
 import { Spinner } from "@/components/ui/card";
-import { apiGet, apiPatch } from "@/lib/api";
-import type { Document as DocumentModel, DocContent } from "@/lib/types";
+import { apiDelete, apiGet, apiPatch } from "@/lib/api";
+import type { Document as DocumentModel, DocContent, DocumentStats } from "@/lib/types";
 import { STATUS_OPTIONS, statusMeta } from "@/lib/status";
 import { cn, relativeTime } from "@/lib/utils";
 
@@ -43,6 +43,7 @@ function DocumentWorkspace() {
   const [panelOpen, setPanelOpen] = React.useState(true);
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [editor, setEditor] = React.useState<Editor | null>(null);
+  const [stats, setStats] = React.useState<DocumentStats | null>(null);
 
   React.useEffect(() => {
     if (!sheetOpen) return;
@@ -72,6 +73,11 @@ function DocumentWorkspace() {
           }
         }
       });
+    apiGet<DocumentStats>(`/api/documents/${documentId}/stats`)
+      .then((s) => {
+        if (!cancelled) setStats(s);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -185,6 +191,22 @@ function DocumentWorkspace() {
           >
             {panelOpen ? "Hide panel" : "Show panel"}
           </button>
+          <button
+            type="button"
+            title="Delete document"
+            onClick={async () => {
+              if (!confirm(`Delete "${doc.title}"? This cannot be undone.`)) return;
+              try {
+                await apiDelete(`/api/documents/${documentId}`);
+                router.push("/documents");
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not delete document");
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2 py-1 font-display text-[12px] font-medium text-muted shadow-l1 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+          >
+            <Trash2 size={13} /> Delete
+          </button>
         </div>
       }
     >
@@ -224,6 +246,19 @@ function DocumentWorkspace() {
                 ))}
               </select>
             </div>
+            {stats ? (
+              <div className="mb-3 flex flex-wrap items-center gap-3 text-[12px] text-subtle">
+                <span>{stats.words} words</span>
+                <span>·</span>
+                <span>{stats.characters} characters</span>
+                <span>·</span>
+                <span>{stats.readingMinutes} min read</span>
+                <span>·</span>
+                <span>{stats.versions} versions</span>
+                <span>·</span>
+                <span>{stats.exports} exports</span>
+              </div>
+            ) : null}
 
             {error ? (
               <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger">

@@ -62,6 +62,25 @@ export function AiPanel({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<Job | null>(null);
+  const [aiStatus, setAiStatus] = React.useState<{ provider?: string; configured?: boolean } | null>(null);
+  const [availableOps, setAvailableOps] = React.useState<Operation[]>(["draft", "rewrite", "expand", "summarize"]);
+
+  React.useEffect(() => {
+    apiGet<{ provider?: string; configured?: boolean }>("/api/ai/status")
+      .then(setAiStatus)
+      .catch(() => undefined);
+    apiGet<{ operations?: { id?: string; key?: string }[] | string[] }>("/api/ai/operations")
+      .then((res) => {
+        const list = Array.isArray(res) ? res : res?.operations;
+        if (Array.isArray(list) && list.length > 0) {
+          const ops = list
+            .map((item) => (typeof item === "string" ? item : item.id || item.key))
+            .filter((k): k is Operation => k === "draft" || k === "rewrite" || k === "expand" || k === "summarize");
+          if (ops.length > 0) setAvailableOps(ops);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const meta = OPERATION_META[operation];
   const hasSelection = selection.trim().length > 0;
@@ -129,15 +148,16 @@ export function AiPanel({
           <Sparkles size={14} />
         </span>
         <h2 className="font-display text-[15px] font-semibold text-ink">Assistant</h2>
-        {preview?.result?.provider ? (
+        {(preview?.result?.provider || aiStatus?.provider) ? (
           <span className="rounded-sm border border-line bg-canvas px-1.5 py-0.5 font-display text-[10.5px] text-muted">
-            {preview.result.provider}
+            {preview?.result?.provider || aiStatus?.provider}
+            {aiStatus?.configured === false ? " (offline)" : ""}
           </span>
         ) : null}
       </div>
 
       <div className="mb-3 grid grid-cols-4 gap-1 rounded-lg border border-line bg-white p-1 shadow-l1">
-        {(Object.keys(OPERATION_META) as Operation[]).map((key) => {
+        {availableOps.map((key) => {
           const disabled = key !== "draft" && !hasSelection;
           return (
             <button
