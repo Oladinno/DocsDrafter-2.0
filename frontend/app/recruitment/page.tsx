@@ -175,7 +175,6 @@ export default function RecruitmentPage() {
         candidateId: offerCandidate.id,
         jobPostingId: currentApp?.jobPostingId || null,
         salary: Number(offerSalary),
-        currency: "USD",
         currency: "NGN",
         startDate: offerStartDate,
         jobTitle: jobTitleToUse,
@@ -359,7 +358,6 @@ export default function RecruitmentPage() {
                   value={offerSalary}
                   onChange={(e) => setOfferSalary(e.target.value)}
                   className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
-                  placeholder="120000"
                   placeholder="10000000"
                 />
               </div>
@@ -442,13 +440,11 @@ export default function RecruitmentPage() {
                 )}
               </div>
               <div>
-                <label className="text-xs font-medium text-ink">Salary Range</label>
                 <label className="text-xs font-medium text-ink">Salary Range (₦)</label>
                 <input
                   value={jobSalaryRange}
                   onChange={(e) => setJobSalaryRange(e.target.value)}
                   className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
-                  placeholder="$110,000 - $140,000"
                   placeholder="₦8,000,000 - ₦12,000,000"
                 />
               </div>
