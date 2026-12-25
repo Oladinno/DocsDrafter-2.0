@@ -134,6 +134,9 @@ class Template(Base):
     owner_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     # Document structure (block JSON) with {{placeholder}} markers.
     structure: Mapped[dict[str, Any]] = mapped_column(JSON)
     # Field definitions the UI renders when starting from this template.
@@ -174,6 +177,9 @@ class Document(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     owner_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
     )
     template_id: Mapped[str | None] = mapped_column(
         ForeignKey("templates.id", ondelete="SET NULL"), nullable=True
