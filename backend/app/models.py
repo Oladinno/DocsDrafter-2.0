@@ -310,8 +310,8 @@ class Department(Base):
     company_id: Mapped[str] = mapped_column(
         ForeignKey("companies.id", ondelete="CASCADE"), index=True
     )
-    name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
-    code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(100), index=True)
+    code: Mapped[str] = mapped_column(String(20), index=True)
     description: Mapped[str] = mapped_column(Text, default="")
     manager_id: Mapped[str | None] = mapped_column(
         String(36), nullable=True
@@ -340,10 +340,10 @@ class Employee(Base):
     user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), unique=True, nullable=True
     )
-    employee_code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    employee_code: Mapped[str] = mapped_column(String(30), index=True)
     first_name: Mapped[str] = mapped_column(String(60))
     last_name: Mapped[str] = mapped_column(String(60))
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     job_title: Mapped[str] = mapped_column(String(100))
     department_id: Mapped[str | None] = mapped_column(

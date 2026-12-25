@@ -193,6 +193,8 @@ def create_user(
         raise HTTPException(status_code=403, detail=f"Company is {company.status}")
     if payload.role not in ASSIGNABLE_ROLES:
         raise HTTPException(status_code=422, detail="That role cannot be assigned")
+    if payload.role == "company_admin" and user.role != "company_admin":
+        raise HTTPException(status_code=403, detail="Only a company admin can assign the company_admin role")
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
         raise HTTPException(status_code=409, detail="An account with that email already exists")
@@ -238,6 +240,8 @@ def update_user(
     if data.get("role") is not None:
         if data["role"] not in ASSIGNABLE_ROLES:
             raise HTTPException(status_code=422, detail="That role cannot be assigned")
+        if data["role"] == "company_admin" and user.role != "company_admin":
+            raise HTTPException(status_code=403, detail="Only a company admin can assign the company_admin role")
         member.role = data["role"]
     if data.get("is_active") is False:
         if member.id == user.id:
@@ -256,3 +260,31 @@ def update_user(
     db.commit()
     db.refresh(member)
     return UserOut.model_validate(user_payload(member))
+
+
+@router.get("/audit")
+def list_company_audit(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    if user.role not in COMPANY_ADMIN_ROLES or not user.company_id:
+        raise HTTPException(status_code=403, detail="Only company administrators can view audit logs")
+    from app.models import AuditEvent
+    rows = db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.company_id == user.company_id)
+        .order_by(AuditEvent.created_at.desc())
+        .limit(200)
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "actor_id": r.actor_id,
+            "company_id": r.company_id,
+            "action": r.action,
+            "entity_type": r.entity_type,
+            "entity_id": r.entity_id,
+            "created_at": r.created_at,
+        }
+        for r in rows
+    ]

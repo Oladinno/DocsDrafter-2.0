@@ -284,11 +284,27 @@ def update_application_stage(
         raise HTTPException(status_code=404, detail="Application not found")
     same_company(app.candidate, user.company_id or "", "Application")
 
+    ALLOWED_STAGES = {"applied", "screening", "interview", "offer", "hired", "rejected", "withdrawn"}
+    if payload.stage not in ALLOWED_STAGES:
+        raise HTTPException(status_code=422, detail=f"Invalid stage '{payload.stage}'")
+
+    old_stage = app.stage
     app.stage = payload.stage
     if payload.notes is not None:
         app.notes = payload.notes
     if payload.rating is not None:
         app.rating = payload.rating
+
+    if old_stage != payload.stage:
+        from app.models import ApplicationStageHistory
+        db.add(
+            ApplicationStageHistory(
+                application_id=app.id,
+                from_stage=old_stage,
+                to_stage=payload.stage,
+                changed_by_id=user.id,
+            )
+        )
 
     db.commit()
     db.refresh(app)
@@ -326,6 +342,10 @@ def generate_offer_letter(
     template: Template | None = None
     if payload.template_id:
         template = db.get(Template, payload.template_id)
+        if template is None or (
+            template.company_id is not None and template.company_id != user.company_id
+        ):
+            raise HTTPException(status_code=404, detail="Template not found")
     if not template:
         template = db.scalar(
             select(Template).where(

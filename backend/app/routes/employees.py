@@ -10,7 +10,17 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user, require_csrf, require_employees
-from app.tenancy import same_company
+from app.tenancy import HR_WRITE_ROLES, same_company
+
+ALLOWED_EMPLOYMENT_STATUSES = {
+    "pending_onboarding",
+    "onboarding",
+    "active",
+    "on_leave",
+    "suspended",
+    "resigned",
+    "terminated",
+}
 from app.models import Department, Document, Employee, User
 from app.schemas import (
     DocumentSummaryOut,
@@ -114,6 +124,14 @@ def create_employee(
             detail="An employee with this code or email already exists",
         )
 
+    if payload.employment_status not in ALLOWED_EMPLOYMENT_STATUSES:
+        raise HTTPException(status_code=422, detail=f"Invalid employment status '{payload.employment_status}'")
+    if payload.user_id is not None:
+        from app.models import User as UserModel
+        linked_user = db.get(UserModel, payload.user_id)
+        if linked_user is None or linked_user.company_id != user.company_id:
+            raise HTTPException(status_code=404, detail="Linked user not found in this company")
+
     emp = Employee(
         company_id=user.company_id,
         employee_code=payload.employee_code.strip(),
@@ -134,6 +152,16 @@ def create_employee(
         user_id=payload.user_id,
     )
     db.add(emp)
+    db.flush()
+    from app.tenancy import record_audit
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=user.company_id,
+        action="employee.created",
+        entity_type="employee",
+        entity_id=emp.id,
+    )
     db.commit()
     db.refresh(emp)
 
@@ -162,12 +190,13 @@ def get_employee(
         select(func.count(Document.id)).where(Document.employee_id == emp.id)
     ) or 0
 
+    can_see_sensitive = user.role in HR_WRITE_ROLES or emp.user_id == user.id
     summary = _to_summary(emp)
     return EmployeeDetailOut(
         **summary.model_dump(),
-        salary=emp.salary,
+        salary=emp.salary if can_see_sensitive else None,
         currency=emp.currency,
-        notes=emp.notes or "",
+        notes=(emp.notes or "") if can_see_sensitive else "",
         user_id=emp.user_id,
         termination_date=emp.termination_date,
         document_count=doc_count,
@@ -185,6 +214,11 @@ def update_employee(
     same_company(emp, user.company_id or "", "Employee")
 
     data = payload.model_dump(exclude_unset=True)
+    if "employment_status" in data and data["employment_status"] not in ALLOWED_EMPLOYMENT_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid employment status '{data['employment_status']}'",
+        )
     if data.get("department_id"):
         same_company(
             db.get(Department, data["department_id"]), user.company_id or "", "Department"
@@ -206,12 +240,13 @@ def update_employee(
         select(func.count(Document.id)).where(Document.employee_id == emp.id)
     ) or 0
 
+    can_see_sensitive = user.role in HR_WRITE_ROLES or emp.user_id == user.id
     summary = _to_summary(emp)
     return EmployeeDetailOut(
         **summary.model_dump(),
-        salary=emp.salary,
+        salary=emp.salary if can_see_sensitive else None,
         currency=emp.currency,
-        notes=emp.notes or "",
+        notes=(emp.notes or "") if can_see_sensitive else "",
         user_id=emp.user_id,
         termination_date=emp.termination_date,
         document_count=doc_count,

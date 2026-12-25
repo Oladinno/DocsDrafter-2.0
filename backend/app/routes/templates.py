@@ -172,6 +172,11 @@ def update_template(
     template = db.get(Template, template_id)
     if template is None or template.is_builtin or template.company_id != user.company_id:
         raise HTTPException(status_code=404, detail="Editable company template not found")
+    if "letterhead_id" in payload and payload["letterhead_id"] is not None:
+        from app.models import CompanyLetterhead
+        lh = db.get(CompanyLetterhead, payload["letterhead_id"])
+        if lh is None or lh.company_id != user.company_id:
+            raise HTTPException(status_code=404, detail="Letterhead not found")
     for field in ("name", "description", "category", "icon", "structure", "fields", "letterhead_id", "is_archived"):
         if field in payload:
             setattr(template, field, payload[field])

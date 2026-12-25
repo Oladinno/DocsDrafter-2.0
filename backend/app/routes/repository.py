@@ -95,7 +95,14 @@ class ShareCreateIn(BaseModel):
     expires_at: datetime | None = None
 
 
-def _can_access_file(db: Session, user: User, f: UploadedFile, *, need_edit: bool = False) -> bool:
+def _can_access_file(
+    db: Session,
+    user: User,
+    f: UploadedFile,
+    *,
+    need_edit: bool = False,
+    need_download: bool = False,
+) -> bool:
     if user.role in COMPANY_ADMIN_ROLES:
         return True
     if f.uploaded_by_id == user.id:
@@ -114,7 +121,11 @@ def _can_access_file(db: Session, user: User, f: UploadedFile, *, need_edit: boo
         )
     )
     if perm is not None:
-        return perm.can_edit if need_edit else perm.can_view
+        if need_edit:
+            return perm.can_edit
+        if need_download:
+            return perm.can_download
+        return perm.can_view
     # Check shares
     if not need_edit:
         share = db.scalar(
@@ -424,7 +435,7 @@ def get_file(
     company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES, service="documents")
     rec = db.get(UploadedFile, file_id)
     same_company(rec, company.id, "File")
-    if rec.deleted_at is not None or not _can_access_file(db, user, rec):
+    if rec.deleted_at is not None or not _can_access_file(db, user, rec, need_download=True):
         raise HTTPException(status_code=403, detail="You do not have access to this file")
     return _file_out(rec)
 
@@ -584,7 +595,7 @@ def download_file(
     company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES, service="documents")
     rec = db.get(UploadedFile, file_id)
     same_company(rec, company.id, "File")
-    if rec.deleted_at is not None or not _can_access_file(db, user, rec):
+    if rec.deleted_at is not None or not _can_access_file(db, user, rec, need_download=True):
         raise HTTPException(status_code=403, detail="You do not have access to this file")
 
     storage = get_storage()

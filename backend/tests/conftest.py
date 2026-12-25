@@ -37,12 +37,14 @@ from app.seed import seed_templates  # noqa: E402
 def client() -> TestClient:
     shutil.rmtree(TEST_DATA, ignore_errors=True)
     TEST_DATA.mkdir(parents=True, exist_ok=True)
+    engine.dispose()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_templates(db)
     with TestClient(app) as test_client:
         yield test_client
+    engine.dispose()
 
 
 def csrf_headers(client: TestClient) -> dict[str, str]:
