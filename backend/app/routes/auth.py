@@ -170,6 +170,9 @@ def me(user: User = Depends(get_current_user)) -> UserOut:
     return _user_out(user)
 
 
+from pydantic import BaseModel, EmailStr, Field
+
+
 class _ProfileUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     current_password: str | None = None
