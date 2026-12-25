@@ -214,6 +214,10 @@ def create_app() -> FastAPI:
     app.include_router(repository.router)
     app.include_router(branding.router)
     app.include_router(careers.router)
+    from app.routes import leave, notifications, onboarding
+    app.include_router(onboarding.router)
+    app.include_router(leave.router)
+    app.include_router(notifications.router)
 
     @app.get("/health", response_model=HealthOut, tags=["health"])
     def health() -> HealthOut:
