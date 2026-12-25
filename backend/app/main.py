@@ -19,6 +19,7 @@ from app.db import Base, SessionLocal, engine
 from app.routes import (
     ai,
     auth,
+    branding,
     company,
     departments,
     documents,
@@ -27,6 +28,7 @@ from app.routes import (
     logs,
     platform,
     recruitment,
+    repository,
     templates,
 )
 from app.schemas import HealthOut
@@ -208,6 +210,8 @@ def create_app() -> FastAPI:
     app.include_router(departments.router)
     app.include_router(employees.router)
     app.include_router(recruitment.router)
+    app.include_router(repository.router)
+    app.include_router(branding.router)
 
     @app.get("/health", response_model=HealthOut, tags=["health"])
     def health() -> HealthOut:

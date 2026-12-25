@@ -127,3 +127,67 @@ def preview_template(
         raise HTTPException(status_code=404, detail="Template not found")
     filled = fill_placeholders(parse_content(template.structure), values or {})
     return {"content": filled.model_dump(exclude_none=True)}
+
+
+@router.post("/{template_id}/duplicate", response_model=TemplateOut, status_code=201)
+def duplicate_template(
+    template_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TemplateOut:
+    """Duplicate a system or company template into a company-owned editable copy."""
+    src = db.get(Template, template_id)
+    if src is None or not _can_read(src, user):
+        raise HTTPException(status_code=404, detail="Template not found")
+    slug = f"{src.slug}-copy-{uuid.uuid4().hex[:6]}"
+    copy = Template(
+        slug=slug,
+        name=f"{src.name} (Copy)",
+        description=src.description,
+        category=src.category,
+        icon=src.icon,
+        is_builtin=False,
+        owner_id=user.id,
+        company_id=user.company_id,
+        structure=src.structure,
+        fields=src.fields or [],
+        letterhead_id=src.letterhead_id,
+    )
+    db.add(copy)
+    db.commit()
+    db.refresh(copy)
+    summary = _summary(copy)
+    return TemplateOut(**summary.model_dump(), structure=copy.structure)
+
+
+@router.patch("/{template_id}", response_model=TemplateOut)
+def update_template(
+    template_id: str,
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TemplateOut:
+    template = db.get(Template, template_id)
+    if template is None or template.is_builtin or template.company_id != user.company_id:
+        raise HTTPException(status_code=404, detail="Editable company template not found")
+    for field in ("name", "description", "category", "icon", "structure", "fields", "letterhead_id", "is_archived"):
+        if field in payload:
+            setattr(template, field, payload[field])
+    template.version += 1
+    db.commit()
+    db.refresh(template)
+    summary = _summary(template)
+    return TemplateOut(**summary.model_dump(), structure=template.structure)
+
+
+@router.delete("/{template_id}", status_code=204)
+def delete_template(
+    template_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    template = db.get(Template, template_id)
+    if template is None or template.is_builtin or template.company_id != user.company_id:
+        raise HTTPException(status_code=404, detail="Deletable company template not found")
+    db.delete(template)
+    db.commit()

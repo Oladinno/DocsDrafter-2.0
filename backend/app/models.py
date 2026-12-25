@@ -59,6 +59,24 @@ class Company(Base):
     users: Mapped[list[User]] = relationship(back_populates="company")
 
 
+class AuditEvent(Base):
+    """Platform and company actions a super admin can review."""
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    actor_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    action: Mapped[str] = mapped_column(String(60))
+    entity_type: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -66,7 +84,6 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120), default="")
-    # super_admin | company_admin | hr_admin | recruiter | manager | employee
     role: Mapped[str] = mapped_column(String(30), default="company_admin", index=True)
     company_id: Mapped[str | None] = mapped_column(
         ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
@@ -75,6 +92,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     company: Mapped[Company | None] = relationship(back_populates="users")
+
     sessions: Mapped[list[AuthSession]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
@@ -116,15 +134,17 @@ class Template(Base):
     owner_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    company_id: Mapped[str | None] = mapped_column(
-        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
-    )
     # Document structure (block JSON) with {{placeholder}} markers.
     structure: Mapped[dict[str, Any]] = mapped_column(JSON)
     # Field definitions the UI renders when starting from this template.
     fields: Mapped[list[Any]] = mapped_column(JSON, default=list)
     # Optional docxtpl .docx file (path) used for DOCX export parity.
     docx_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    letterhead_id: Mapped[str | None] = mapped_column(
+        ForeignKey("company_letterheads.id", ondelete="SET NULL"), nullable=True
+    )
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     def to_dict(self) -> dict[str, Any]:
@@ -155,9 +175,6 @@ class Document(Base):
     owner_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    company_id: Mapped[str | None] = mapped_column(
-        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
-    )
     template_id: Mapped[str | None] = mapped_column(
         ForeignKey("templates.id", ondelete="SET NULL"), nullable=True
     )
@@ -169,6 +186,14 @@ class Document(Base):
     )
     category: Mapped[str] = mapped_column(String(50), default="general", index=True)  # hr_contract | offer_letter | policy | general
     document_type: Mapped[str] = mapped_column(String(50), default="custom")  # offer_letter | nda | employment_contract | ...
+    folder_id: Mapped[str | None] = mapped_column(
+        ForeignKey("document_folders.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    letterhead_id: Mapped[str | None] = mapped_column(
+        ForeignKey("company_letterheads.id", ondelete="SET NULL"), nullable=True
+    )
+    access_level: Mapped[str] = mapped_column(String(30), default="company")
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     title: Mapped[str] = mapped_column(String(255), default="Untitled document")
     status: Mapped[str] = mapped_column(String(30), default="draft", index=True)
     content: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -270,17 +295,10 @@ Index("ix_exports_document_status", Export.document_id, Export.status)
 
 class Department(Base):
     __tablename__ = "departments"
-    __table_args__ = (
-        UniqueConstraint("company_id", "name", name="uq_department_company_name"),
-        UniqueConstraint("company_id", "code", name="uq_department_company_code"),
-    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    company_id: Mapped[str] = mapped_column(
-        ForeignKey("companies.id", ondelete="CASCADE"), index=True
-    )
-    name: Mapped[str] = mapped_column(String(100), index=True)
-    code: Mapped[str] = mapped_column(String(20), index=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     description: Mapped[str] = mapped_column(Text, default="")
     manager_id: Mapped[str | None] = mapped_column(
         String(36), nullable=True
@@ -297,22 +315,15 @@ class Department(Base):
 
 class Employee(Base):
     __tablename__ = "employees"
-    __table_args__ = (
-        UniqueConstraint("company_id", "employee_code", name="uq_employee_company_code"),
-        UniqueConstraint("company_id", "email", name="uq_employee_company_email"),
-    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    company_id: Mapped[str] = mapped_column(
-        ForeignKey("companies.id", ondelete="CASCADE"), index=True
-    )
     user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), unique=True, nullable=True
     )
-    employee_code: Mapped[str] = mapped_column(String(30), index=True)
+    employee_code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     first_name: Mapped[str] = mapped_column(String(60))
     last_name: Mapped[str] = mapped_column(String(60))
-    email: Mapped[str] = mapped_column(String(320), index=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     job_title: Mapped[str] = mapped_column(String(100))
     department_id: Mapped[str | None] = mapped_column(
@@ -331,6 +342,7 @@ class Employee(Base):
     termination_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     salary: Mapped[int | None] = mapped_column(Integer, nullable=True)
     currency: Mapped[str] = mapped_column(String(10), default="USD")
+    currency: Mapped[str] = mapped_column(String(10), default="NGN")
     notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -356,9 +368,6 @@ class JobPosting(Base):
     __tablename__ = "job_postings"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    company_id: Mapped[str] = mapped_column(
-        ForeignKey("companies.id", ondelete="CASCADE"), index=True
-    )
     title: Mapped[str] = mapped_column(String(150), index=True)
     department_id: Mapped[str | None] = mapped_column(
         ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
@@ -384,9 +393,6 @@ class Candidate(Base):
     __tablename__ = "candidates"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    company_id: Mapped[str] = mapped_column(
-        ForeignKey("companies.id", ondelete="CASCADE"), index=True
-    )
     first_name: Mapped[str] = mapped_column(String(60))
     last_name: Mapped[str] = mapped_column(String(60))
     email: Mapped[str] = mapped_column(String(320), index=True)
@@ -433,19 +439,230 @@ class CandidateApplication(Base):
     offer_document: Mapped[Document | None] = relationship(foreign_keys=[offer_document_id])
 
 
-class AuditEvent(Base):
-    """Platform and company actions a super admin can review."""
+# ============================================================================
+# Centralized Document Management & Company Branding Models
+# ============================================================================
 
-    __tablename__ = "audit_events"
+
+class DocumentCategory(Base):
+    __tablename__ = "document_categories"
+    __table_args__ = (
+        UniqueConstraint("company_id", "slug", name="uq_doc_cat_company_slug"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    actor_id: Mapped[str | None] = mapped_column(
+    company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    slug: Mapped[str] = mapped_column(String(80), index=True)
+    scope: Mapped[str] = mapped_column(String(30), default="general")  # company | employee | recruitment | general
+    description: Mapped[str] = mapped_column(Text, default="")
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DocumentFolder(Base):
+    __tablename__ = "document_folders"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("document_folders.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(140), index=True)
+    scope: Mapped[str] = mapped_column(String(30), default="company")  # company | employee | recruitment | general
+    access_level: Mapped[str] = mapped_column(String(30), default="company")  # company | department | restricted | employee
+    department_id: Mapped[str | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class UploadedFile(Base):
+    __tablename__ = "uploaded_files"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    folder_id: Mapped[str | None] = mapped_column(
+        ForeignKey("document_folders.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    employee_id: Mapped[str | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    candidate_id: Mapped[str | None] = mapped_column(
+        ForeignKey("candidates.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    category_id: Mapped[str | None] = mapped_column(
+        ForeignKey("document_categories.id", ondelete="SET NULL"), nullable=True
+    )
+    category_slug: Mapped[str] = mapped_column(String(60), default="general", index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    original_filename: Mapped[str] = mapped_column(String(255))
+    mime_type: Mapped[str] = mapped_column(String(120))
+    extension: Mapped[str] = mapped_column(String(20), default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    storage_backend: Mapped[str] = mapped_column(String(30), default="local")
+    storage_key: Mapped[str] = mapped_column(String(255))
+    storage_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    access_level: Mapped[str] = mapped_column(String(30), default="company", index=True)
+    department_id: Mapped[str | None] = mapped_column(
+        ForeignKey("departments.id", ondelete="SET NULL"), nullable=True
+    )
+    uploaded_by_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    company_id: Mapped[str | None] = mapped_column(
-        ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True
-    )
-    action: Mapped[str] = mapped_column(String(60))
-    entity_type: Mapped[str] = mapped_column(String(40))
-    entity_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    version_counter: Mapped[int] = mapped_column(Integer, default=1)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    versions: Mapped[list[UploadedFileVersion]] = relationship(
+        back_populates="file",
+        cascade="all, delete-orphan",
+        order_by="UploadedFileVersion.version_number.desc()",
+    )
+
+
+class UploadedFileVersion(Base):
+    __tablename__ = "uploaded_file_versions"
+    __table_args__ = (
+        UniqueConstraint("file_id", "version_number", name="uq_uploaded_file_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    file_id: Mapped[str] = mapped_column(
+        ForeignKey("uploaded_files.id", ondelete="CASCADE"), index=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer)
+    original_filename: Mapped[str] = mapped_column(String(255))
+    mime_type: Mapped[str] = mapped_column(String(120))
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    storage_backend: Mapped[str] = mapped_column(String(30), default="local")
+    storage_key: Mapped[str] = mapped_column(String(255))
+    storage_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    uploaded_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    note: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    file: Mapped[UploadedFile] = relationship(back_populates="versions")
+
+
+class DocumentPermission(Base):
+    __tablename__ = "document_permissions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("uploaded_files.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    folder_id: Mapped[str | None] = mapped_column(
+        ForeignKey("document_folders.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    role: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    can_view: Mapped[bool] = mapped_column(Boolean, default=True)
+    can_download: Mapped[bool] = mapped_column(Boolean, default=True)
+    can_edit: Mapped[bool] = mapped_column(Boolean, default=False)
+    can_delete: Mapped[bool] = mapped_column(Boolean, default=False)
+    can_share: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DocumentShare(Base):
+    __tablename__ = "document_shares"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("uploaded_files.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    shared_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    shared_with_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    can_download: Mapped[bool] = mapped_column(Boolean, default=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CompanyBranding(Base):
+    __tablename__ = "company_brandings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    company_name: Mapped[str] = mapped_column(String(160), default="")
+    registered_name: Mapped[str] = mapped_column(String(200), default="")
+    address: Mapped[str] = mapped_column(Text, default="")
+    email: Mapped[str] = mapped_column(String(320), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    website: Mapped[str] = mapped_column(String(255), default="")
+    registration_number: Mapped[str] = mapped_column(String(80), default="")
+    primary_color: Mapped[str] = mapped_column(String(20), default="#4f46e5")
+    secondary_color: Mapped[str] = mapped_column(String(20), default="#1e1b4b")
+    logo_storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    logo_storage_backend: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    logo_mime_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class CompanyLetterhead(Base):
+    __tablename__ = "company_letterheads"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(60), default="general")
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    header_layout: Mapped[str] = mapped_column(String(40), default="logo_left")  # logo_left | logo_center | logo_right | split
+    logo_position: Mapped[str] = mapped_column(String(20), default="left")
+    name_position: Mapped[str] = mapped_column(String(20), default="left")
+    header_alignment: Mapped[str] = mapped_column(String(20), default="left")
+    header_spacing: Mapped[int] = mapped_column(Integer, default=16)
+    show_contact_in_header: Mapped[bool] = mapped_column(Boolean, default=True)
+    footer_text: Mapped[str] = mapped_column(Text, default="")
+    show_contact_in_footer: Mapped[bool] = mapped_column(Boolean, default=True)
+    show_website_in_footer: Mapped[bool] = mapped_column(Boolean, default=True)
+    show_page_numbers: Mapped[bool] = mapped_column(Boolean, default=True)
+    confidentiality_notice: Mapped[str] = mapped_column(Text, default="")
+    reference_prefix: Mapped[str] = mapped_column(String(40), default="DOC")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )

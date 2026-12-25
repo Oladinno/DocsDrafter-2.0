@@ -21,9 +21,27 @@ from app.services.content import (
     parse_content,
 )
 
-Operation = Literal["draft", "rewrite", "expand", "summarize"]
+Operation = Literal[
+    "draft",
+    "rewrite",
+    "expand",
+    "summarize",
+    "improve_grammar",
+    "make_professional",
+    "formalize",
+    "simplify",
+]
 
-OPERATIONS: tuple[Operation, ...] = ("draft", "rewrite", "expand", "summarize")
+OPERATIONS: tuple[Operation, ...] = (
+    "draft",
+    "rewrite",
+    "expand",
+    "summarize",
+    "improve_grammar",
+    "make_professional",
+    "formalize",
+    "simplify",
+)
 
 BASE_RULES = (
     "You are the writing engine of a document editor. Return ONLY a JSON object "
@@ -56,6 +74,22 @@ PROMPTS: dict[Operation, str] = {
         "paragraphs or a bullet list, and keep it substantially shorter than the "
         "source. Return only the summary blocks."
     ),
+    "improve_grammar": (
+        "Fix all grammar, spelling, and punctuation errors in the selection below "
+        "while preserving its exact meaning and facts. Return only the corrected blocks."
+    ),
+    "make_professional": (
+        "Rewrite the selection below in a polished, corporate, professional HR tone "
+        "without inventing any new facts, dates, or numbers. Return only the rewritten blocks."
+    ),
+    "formalize": (
+        "Rewrite the selection below in formal, executive business language suitable "
+        "for official correspondence. Return only the rewritten blocks."
+    ),
+    "simplify": (
+        "Simplify the selection below so it is clear, concise, and easy to read "
+        "without losing any key facts. Return only the simplified blocks."
+    ),
 }
 
 
@@ -74,6 +108,10 @@ def available_operations() -> list[dict[str, str]]:
         {"id": "rewrite", "label": "Rewrite", "hint": "Rewrite the selected text"},
         {"id": "expand", "label": "Expand", "hint": "Add detail to the selected text"},
         {"id": "summarize", "label": "Summarize", "hint": "Condense the selected text"},
+        {"id": "improve_grammar", "label": "Improve grammar", "hint": "Fix grammar and spelling"},
+        {"id": "make_professional", "label": "Make professional", "hint": "Polish into corporate HR tone"},
+        {"id": "formalize", "label": "Formalize", "hint": "Use formal executive language"},
+        {"id": "simplify", "label": "Simplify", "hint": "Make clearer and more concise"},
     ]
 
 

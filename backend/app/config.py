@@ -56,8 +56,9 @@ class Settings(BaseSettings):
     storage_backend: str = "local"  # "uploadthing" | "local"
     uploadthing_api_key: str | None = None
     uploadthing_app_id: str | None = None
-    uploadthing_acl: str = "public-read"
+    uploadthing_acl: str = "private"
     local_storage_dir: str = ".data/files"
+    max_upload_size_bytes: int = 25 * 1024 * 1024  # 25 MB
 
     # PDF -------------------------------------------------------------------
     pdf_renderer: str = "playwright"  # "playwright" | "libreoffice"

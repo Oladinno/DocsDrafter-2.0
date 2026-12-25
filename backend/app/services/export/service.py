@@ -67,11 +67,41 @@ def perform_export(export_id: str) -> dict[str, Any]:
 
         fmt = export.format
         renderer = "python-docx"
+
+        # Resolve company branding & letterhead
+        meta_line = _meta_line(document)
+        if document.company_id:
+            from sqlalchemy import select
+            from app.models import CompanyBranding, CompanyLetterhead
+
+            branding = db.scalar(
+                select(CompanyBranding).where(CompanyBranding.company_id == document.company_id)
+            )
+            letterhead = None
+            if document.letterhead_id:
+                letterhead = db.get(CompanyLetterhead, document.letterhead_id)
+            if letterhead is None:
+                letterhead = db.scalar(
+                    select(CompanyLetterhead).where(
+                        CompanyLetterhead.company_id == document.company_id,
+                        CompanyLetterhead.is_default.is_(True),
+                    )
+                )
+            if branding and branding.company_name:
+                parts = [branding.company_name]
+                if branding.email:
+                    parts.append(branding.email)
+                if branding.phone:
+                    parts.append(branding.phone)
+                if letterhead and letterhead.footer_text:
+                    parts.append(letterhead.footer_text)
+                meta_line = " · ".join(parts)
+
         if fmt == "docx":
             data = build_docx(
                 content,
                 title=document.title,
-                meta=_meta_line(document),
+                meta=meta_line,
                 template_path=template_path,
                 source=document.source,
             )
@@ -80,7 +110,7 @@ def perform_export(export_id: str) -> dict[str, Any]:
                 docx_bytes = build_docx(
                     content,
                     title=document.title,
-                    meta=_meta_line(document),
+                    meta=meta_line,
                     template_path=template_path,
                     source=document.source,
                 )
@@ -90,7 +120,7 @@ def perform_export(export_id: str) -> dict[str, Any]:
                 html = to_html(
                     content,
                     title=document.title,
-                    meta=_meta_line(document),
+                    meta=meta_line,
                     include_document_title=True,
                 )
                 data = render_pdf_from_html(html)
