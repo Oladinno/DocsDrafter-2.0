@@ -246,7 +246,10 @@ export default function RecruitmentPage() {
       if (editingJob) {
         await api.patch(`/api/recruitment/jobs/${editingJob.id}`, payload);
       } else {
-        await api.post("/api/recruitment/jobs", payload);
+        const created = await api.post<JobPosting>("/api/recruitment/jobs", payload);
+        if (created?.id) {
+          setSelectedJob(created.id);
+        }
       }
       setShowJobModal(false);
       setEditingJob(null);
@@ -504,6 +507,95 @@ export default function RecruitmentPage() {
             <p className="text-sm text-muted">
               Manage candidate pipelines, interviews, and DocsDrafter offer letters.
             </p>
+          </div>
+
+          <div className="w-full grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {jobs.map((j) => (
+              <div
+                key={j.id}
+                onClick={() => setSelectedJob(j.id)}
+                className={`cursor-pointer rounded-lg border p-3 text-xs transition ${
+                  selectedJob === j.id
+                    ? "border-brand bg-brand/5"
+                    : "border-line bg-white hover:border-gray-300"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-ink truncate">{j.title}</span>
+                  <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] capitalize">
+                    {j.status}
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="secondary"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        const res = await api<{ public_url: string }>(
+                          `/api/recruitment/jobs/${j.id}/publish`,
+                          { method: "POST" }
+                        );
+                        const fullUrl = `${window.location.origin}${res.public_url}`;
+                        setPublishedBanner(`Published! Public link: ${fullUrl}`);
+                        setSelectedJob(j.id);
+                        await loadData();
+                      } catch (err: any) {
+                        alert(err.message || "Failed to publish job");
+                      }
+                    }}
+                  >
+                    Publish
+                  </Button>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="secondary"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        await api(`/api/recruitment/jobs/${j.id}/unpublish`, {
+                          method: "POST",
+                        });
+                        setPublishedBanner("Job unpublished from public career portal.");
+                        await loadData();
+                      } catch (err: any) {
+                        alert(err.message || "Failed to unpublish job");
+                      }
+                    }}
+                  >
+                    Unpublish
+                  </Button>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="secondary"
+                    className="gap-1"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        const res = await api<{ public_url: string }>(
+                          `/api/recruitment/jobs/${j.id}/publish`,
+                          { method: "POST" }
+                        );
+                        const fullUrl = `${window.location.origin}${res.public_url}`;
+                        await navigator.clipboard.writeText(fullUrl);
+                        setPublishedBanner(`Copied public link: ${fullUrl}`);
+                        setSelectedJob(j.id);
+                        await loadData();
+                      } catch (err: any) {
+                        alert(err.message || "Failed to copy public link");
+                      }
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy Link
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
