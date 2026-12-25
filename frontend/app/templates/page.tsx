@@ -10,6 +10,15 @@ import { Badge, EmptyState, Spinner } from "@/components/ui/card";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import type { Template } from "@/lib/types";
 
+function extractPlainText(node: unknown): string {
+  if (!node || typeof node !== "object") return "";
+  const n = node as { text?: string; content?: unknown[]; type?: string };
+  if (typeof n.text === "string") return n.text;
+  if (!Array.isArray(n.content)) return "";
+  const parts = n.content.map(extractPlainText).filter(Boolean);
+  return n.type === "doc" ? parts.join("\n\n") : parts.join("");
+}
+
 export default function TemplatesPage() {
   return (
     <RequireAuth>
@@ -136,11 +145,17 @@ function Templates() {
     setPreviewText("");
     setPreviewLoading(true);
     try {
-      const res = await apiPost<{ content?: string; plainText?: string; preview?: string }>(
+      const res = await apiPost<{ content?: unknown; plainText?: string; preview?: string }>(
         `/api/templates/${template.id}/preview`,
         {},
       );
-      setPreviewText(res.content || res.plainText || res.preview || template.preview || "No preview available.");
+      const rendered =
+        typeof res.content === "string"
+          ? res.content
+          : res.content
+            ? extractPlainText(res.content)
+            : "";
+      setPreviewText(rendered || res.plainText || res.preview || template.preview || "No preview available.");
     } catch {
       setPreviewText(template.preview || "Could not load preview.");
     } finally {
