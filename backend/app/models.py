@@ -295,8 +295,15 @@ Index("ix_exports_document_status", Export.document_id, Export.status)
 
 class Department(Base):
     __tablename__ = "departments"
+    __table_args__ = (
+        UniqueConstraint("company_id", "name", name="uq_department_company_name"),
+        UniqueConstraint("company_id", "code", name="uq_department_company_code"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
     name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     description: Mapped[str] = mapped_column(Text, default="")
@@ -315,8 +322,15 @@ class Department(Base):
 
 class Employee(Base):
     __tablename__ = "employees"
+    __table_args__ = (
+        UniqueConstraint("company_id", "employee_code", name="uq_employee_company_code"),
+        UniqueConstraint("company_id", "email", name="uq_employee_company_email"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), unique=True, nullable=True
     )
@@ -368,6 +382,9 @@ class JobPosting(Base):
     __tablename__ = "job_postings"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
     title: Mapped[str] = mapped_column(String(150), index=True)
     department_id: Mapped[str | None] = mapped_column(
         ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
@@ -393,6 +410,9 @@ class Candidate(Base):
     __tablename__ = "candidates"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
     first_name: Mapped[str] = mapped_column(String(60))
     last_name: Mapped[str] = mapped_column(String(60))
     email: Mapped[str] = mapped_column(String(320), index=True)
