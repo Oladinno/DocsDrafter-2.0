@@ -20,6 +20,7 @@ from app.routes import (
     ai,
     auth,
     branding,
+    careers,
     company,
     departments,
     documents,
@@ -59,7 +60,7 @@ class CSRFMiddleware:
 
         method = scope.get("method", "GET").upper()
         path = scope.get("path", "")
-        if method in SAFE_METHODS or not path.startswith("/api"):
+        if method in SAFE_METHODS or not path.startswith("/api") or path.startswith("/api/careers/"):
             await self.app(scope, receive, send)
             return
 
@@ -212,6 +213,7 @@ def create_app() -> FastAPI:
     app.include_router(recruitment.router)
     app.include_router(repository.router)
     app.include_router(branding.router)
+    app.include_router(careers.router)
 
     @app.get("/health", response_model=HealthOut, tags=["health"])
     def health() -> HealthOut:
