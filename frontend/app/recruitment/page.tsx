@@ -147,7 +147,7 @@ export default function RecruitmentPage() {
             <select
               value={selectedJob}
               onChange={(e) => setSelectedJob(e.target.value)}
-              className="h-9 min-w-0 max-w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
+              className="h-11 min-w-0 max-w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20 sm:h-9"
             >
               <option value="all">All Openings ({jobs.length})</option>
               {jobs.map((j) => (
@@ -209,7 +209,7 @@ export default function RecruitmentPage() {
                           <div className="mt-3">
                             <Link
                               href={`/documents/${currentApp.offerDocumentId}`}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors"
+                              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 transition-colors sm:min-h-0"
                             >
                               <FileCheck size={13} /> View Offer Letter
                             </Link>
@@ -219,7 +219,7 @@ export default function RecruitmentPage() {
                             <button
                               type="button"
                               onClick={() => setOfferCandidate(c)}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-lavender border border-brand/20 px-2.5 py-1 text-xs font-medium text-brand hover:bg-lavender/80 transition-colors"
+                              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md bg-lavender border border-brand/20 px-2.5 py-1 text-xs font-medium text-brand hover:bg-lavender/80 transition-colors sm:min-h-0"
                             >
                               <Sparkles size={13} /> Draft Offer Letter
                             </button>
@@ -232,7 +232,7 @@ export default function RecruitmentPage() {
                           <select
                             value={currentApp.stage}
                             onChange={(e) => handleMoveStage(currentApp.id, e.target.value)}
-                            className="rounded border border-line bg-canvas px-1.5 py-0.5 text-xs text-ink focus:outline-none"
+                            className="min-h-11 rounded border border-line bg-canvas px-1.5 py-0.5 text-xs text-ink focus:outline-none sm:min-h-0"
                           >
                             {STAGES.map((s) => (
                               <option key={s.key} value={s.key}>
@@ -274,7 +274,7 @@ export default function RecruitmentPage() {
                   type="number"
                   value={offerSalary}
                   onChange={(e) => setOfferSalary(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                   placeholder="10000000"
                 />
               </div>
@@ -286,7 +286,7 @@ export default function RecruitmentPage() {
                   type="date"
                   value={offerStartDate}
                   onChange={(e) => setOfferStartDate(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                 />
               </div>
 
@@ -326,7 +326,7 @@ export default function RecruitmentPage() {
                   required
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                   placeholder="Senior Product Designer"
                 />
               </div>
@@ -336,7 +336,7 @@ export default function RecruitmentPage() {
                   required
                   value={jobLocation}
                   onChange={(e) => setJobLocation(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                   placeholder="Remote / New York, NY"
                 />
               </div>
@@ -345,7 +345,7 @@ export default function RecruitmentPage() {
                 <input
                   value={jobSalaryRange}
                   onChange={(e) => setJobSalaryRange(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                   placeholder="₦8,000,000 - ₦12,000,000"
                 />
               </div>

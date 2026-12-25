@@ -61,7 +61,7 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1 text-subtle transition-colors hover:bg-canvas hover:text-ink"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-subtle transition-colors hover:bg-canvas hover:text-ink sm:h-8 sm:w-8"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path

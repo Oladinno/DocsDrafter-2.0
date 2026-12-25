@@ -108,8 +108,8 @@ function Documents() {
                   onClick={() => setStatus(item.value)}
                   className={
                     status === item.value
-                      ? "shrink-0 whitespace-nowrap rounded-md bg-lavender px-2.5 py-1 font-display text-[12px] font-medium text-brand"
-                      : "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 font-display text-[12px] font-medium text-muted transition-colors hover:text-ink"
+                      ? "inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-md bg-lavender px-2.5 py-1 font-display text-[12px] font-medium text-brand sm:min-h-0"
+                      : "inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-2.5 py-1 font-display text-[12px] font-medium text-muted transition-colors hover:text-ink sm:min-h-0"
                   }
                 >
                   {item.label}
@@ -183,7 +183,7 @@ function Documents() {
             <button
               type="button"
               onClick={() => router.push("/templates")}
-              className="font-display text-[12.5px] font-medium text-brand hover:underline"
+              className="inline-flex min-h-11 items-center font-display text-[12.5px] font-medium text-brand hover:underline sm:min-h-0"
             >
               See all
             </button>

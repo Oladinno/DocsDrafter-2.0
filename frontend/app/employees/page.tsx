@@ -154,7 +154,7 @@ export default function EmployeesPage() {
               placeholder="Search by name, email, or role..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-9 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-sm text-ink placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
+              className="h-11 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-sm text-ink placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand sm:h-9"
             />
           </div>
 
@@ -162,7 +162,7 @@ export default function EmployeesPage() {
             <select
               value={selectedDept}
               onChange={(e) => setSelectedDept(e.target.value)}
-              className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20"
+              className="h-11 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/20 sm:h-9"
             >
               <option value="all">All Departments</option>
               {departments.map((d) => (
@@ -232,7 +232,7 @@ export default function EmployeesPage() {
                     <td className="px-6 py-4">
                       <Link
                         href={`/dashboard?employeeId=${emp.id}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
+                        className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-brand hover:underline sm:min-h-0"
                       >
                         <FileText size={13} /> View Documents
                       </Link>
@@ -240,7 +240,7 @@ export default function EmployeesPage() {
                     <td className="px-6 py-4 text-right">
                       <Link
                         href={`/templates?employeeId=${emp.id}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas sm:min-h-0"
                       >
                         Draft Contract
                       </Link>
@@ -271,7 +271,7 @@ export default function EmployeesPage() {
                     required
                     value={newFirstName}
                     onChange={(e) => setNewFirstName(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                     placeholder="Jane"
                   />
                 </div>
@@ -281,7 +281,7 @@ export default function EmployeesPage() {
                     required
                     value={newLastName}
                     onChange={(e) => setNewLastName(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                     placeholder="Doe"
                   />
                 </div>
@@ -294,7 +294,7 @@ export default function EmployeesPage() {
                   type="email"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                   placeholder="jane.doe@company.com"
                 />
               </div>
@@ -306,7 +306,7 @@ export default function EmployeesPage() {
                     required
                     value={newJobTitle}
                     onChange={(e) => setNewJobTitle(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                     placeholder="Product Manager"
                   />
                 </div>
@@ -315,7 +315,7 @@ export default function EmployeesPage() {
                   <select
                     value={newDeptId}
                     onChange={(e) => setNewDeptId(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                    className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                   >
                     <option value="">Select Department</option>
                     {departments.map((d) => (
@@ -333,7 +333,7 @@ export default function EmployeesPage() {
                   type="number"
                   value={newSalary}
                   onChange={(e) => setNewSalary(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-brand focus:outline-none sm:h-9"
                   placeholder="7500000"
                 />
               </div>

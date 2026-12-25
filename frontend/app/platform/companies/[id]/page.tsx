@@ -169,10 +169,11 @@ function Detail() {
                     ["documentsEnabled", "Documents"],
                   ] as const
                 ).map(([flag, label]) => (
-                  <label key={flag} className="flex items-center justify-between gap-3 text-[13.5px]">
+                  <label key={flag} className="flex min-h-11 items-center justify-between gap-3 text-[13.5px] sm:min-h-9">
                     <span>{label}</span>
                     <input
                       type="checkbox"
+                      className="h-5 w-5 accent-brand"
                       checked={company[flag]}
                       onChange={() => toggle(flag)}
                     />

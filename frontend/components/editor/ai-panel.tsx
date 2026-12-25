@@ -147,7 +147,7 @@ export function AiPanel({
               title={disabled ? "Select text first" : OPERATION_META[key].hint}
               onClick={() => setOperation(key)}
               className={cn(
-                "rounded-md px-1 py-1.5 font-display text-[12px] font-medium transition-colors disabled:opacity-40",
+                "min-h-11 rounded-md px-1 py-1.5 font-display text-[12px] font-medium transition-colors disabled:opacity-40 sm:min-h-0",
                 operation === key
                   ? "bg-lavender text-brand"
                   : "text-muted hover:bg-canvas hover:text-ink",

@@ -184,7 +184,7 @@ function CompanyProfile() {
             </Field>
             <Field label="Role">
               <select
-                className="focus-ring h-9 w-full rounded-lg border border-line bg-white px-3 text-[13.5px]"
+                className="focus-ring h-11 w-full rounded-lg border border-line bg-white px-3 text-[13.5px] sm:h-9"
                 value={member.role}
                 onChange={(event) => setMember({ ...member, role: event.target.value })}
               >

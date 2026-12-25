@@ -48,7 +48,7 @@ function Tool({ onClick, active, disabled, label, children }: ToolProps) {
       aria-label={label}
       aria-pressed={active}
       className={cn(
-        "flex h-7 w-7 items-center justify-center rounded-md transition-colors disabled:opacity-40",
+        "flex h-11 w-11 items-center justify-center rounded-md transition-colors disabled:opacity-40 sm:h-7 sm:w-7",
         active
           ? "bg-lavender text-brand"
           : "text-muted hover:bg-canvas hover:text-ink",
@@ -108,7 +108,12 @@ export function DocumentEditor({
       }
       try {
         const coords = instance.view.coordsAtPos(from);
-        setBubble({ x: (coords.left + coords.right) / 2, y: coords.top - 12 });
+        const half = 130;
+        const x = Math.min(
+          Math.max((coords.left + coords.right) / 2, half),
+          window.innerWidth - half,
+        );
+        setBubble({ x, y: Math.max(coords.top - 12, 110) });
       } catch {
         setBubble(null);
       }

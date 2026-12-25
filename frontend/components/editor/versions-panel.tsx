@@ -132,7 +132,7 @@ export function VersionsPanel({
                   disabled={busy}
                   onClick={() => restore(version)}
                   title="Restore this version"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-lavender hover:text-brand disabled:opacity-40"
+                  className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-lavender hover:text-brand disabled:opacity-40 sm:h-7 sm:w-7"
                 >
                   <RotateCcw size={14} />
                 </button>

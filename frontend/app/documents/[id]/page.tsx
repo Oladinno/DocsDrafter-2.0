@@ -1,6 +1,7 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
+import { FileText, History, Sparkles, X } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -40,7 +41,17 @@ function DocumentWorkspace() {
   const [versionsKey, setVersionsKey] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
   const [panelOpen, setPanelOpen] = React.useState(true);
+  const [sheetOpen, setSheetOpen] = React.useState(false);
   const [editor, setEditor] = React.useState<Editor | null>(null);
+
+  React.useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSheetOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOpen]);
 
   const loaded = React.useRef(false);
 
@@ -170,7 +181,7 @@ function DocumentWorkspace() {
           <button
             type="button"
             onClick={() => setPanelOpen((open) => !open)}
-            className="rounded-md border border-line bg-white px-2 py-1 font-display text-[12px] font-medium text-muted shadow-l1 transition-colors hover:text-ink"
+            className="hidden items-center rounded-md border border-line bg-white px-2 py-1 font-display text-[12px] font-medium text-muted shadow-l1 transition-colors hover:text-ink lg:inline-flex"
           >
             {panelOpen ? "Hide panel" : "Show panel"}
           </button>
@@ -179,7 +190,7 @@ function DocumentWorkspace() {
     >
       <div
         className={cn(
-          "grid gap-6",
+          "grid gap-6 pb-24 lg:pb-0",
           panelOpen ? "lg:grid-cols-[minmax(0,1fr)_360px]" : "lg:grid-cols-1",
         )}
       >
@@ -202,7 +213,7 @@ function DocumentWorkspace() {
                 onChange={(event) => patch({ status: event.target.value })}
                 aria-label="Document status"
                 className={cn(
-                  "h-[22px] cursor-pointer appearance-none rounded-full border px-2 font-display text-[11px] font-medium focus:outline-none",
+                  "h-11 cursor-pointer appearance-none rounded-full border px-3 font-display text-[16px] font-medium focus:outline-none sm:h-[22px] sm:px-2 sm:text-[11px]",
                   status.className,
                 )}
               >
@@ -243,54 +254,116 @@ function DocumentWorkspace() {
           </div>
         </section>
 
-        {panelOpen ? (
-          <aside className="lg:sticky lg:top-20 lg:h-[calc(100vh-7rem)]">
-            <div className="flex h-full flex-col rounded-xl border border-line bg-white p-4 shadow-l1">
-              <div className="mb-4 grid grid-cols-3 gap-1 rounded-lg border border-line bg-canvas p-1">
-                {tabs.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    className={cn(
-                      "rounded-md px-1 py-1.5 font-display text-[12.5px] font-medium transition-colors",
-                      tab === item.id
-                        ? "bg-white text-ink shadow-l1"
-                        : "text-muted hover:text-ink",
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                {tab === "ai" ? (
-                  <AiPanel
-                    documentId={doc.id}
-                    title={doc.title}
-                    selection={selection}
-                    editor={editor}
-                    onApplied={() => setVersionsKey((key) => key + 1)}
-                  />
-                ) : null}
-                {tab === "versions" ? (
-                  <VersionsPanel
-                    documentId={doc.id}
-                    refreshKey={versionsKey}
-                    onRestored={refreshDocument}
-                  />
-                ) : null}
-                {tab === "exports" ? (
-                  <ExportsPanel
-                    documentId={doc.id}
-                    onVersionCreated={() => setVersionsKey((key) => key + 1)}
-                  />
-                ) : null}
-              </div>
-            </div>
-          </aside>
+        {sheetOpen ? (
+          <div
+            className="fixed inset-0 z-40 bg-ink/25 lg:hidden"
+            onClick={() => setSheetOpen(false)}
+            aria-hidden
+          />
         ) : null}
+
+        <aside
+          className={cn(
+            "lg:sticky lg:top-20 lg:h-[calc(100vh-7rem)]",
+            sheetOpen
+              ? "fixed inset-x-0 bottom-0 z-50 flex max-h-[80vh] flex-col rounded-t-2xl border-t border-line bg-white shadow-l3 lg:static lg:inset-auto lg:z-auto lg:block lg:max-h-none lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none"
+              : "hidden",
+            panelOpen ? "lg:block" : "lg:hidden",
+          )}
+        >
+          <div className="flex min-h-0 flex-1 flex-col p-4 lg:h-full lg:flex-none lg:rounded-xl lg:border lg:border-line lg:bg-white lg:shadow-l1">
+            <div className="mb-2 flex items-center justify-between lg:hidden">
+              <span className="font-display text-[14px] font-semibold text-ink">
+                Document tools
+              </span>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                aria-label="Close panel"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-canvas hover:text-ink"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="mb-4 grid grid-cols-3 gap-1 rounded-lg border border-line bg-canvas p-1">
+              {tabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    "min-h-11 rounded-md px-1 py-1.5 font-display text-[13px] font-medium transition-colors sm:min-h-0 sm:text-[12.5px]",
+                    tab === item.id
+                      ? "bg-white text-ink shadow-l1"
+                      : "text-muted hover:text-ink",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {tab === "ai" ? (
+                <AiPanel
+                  documentId={doc.id}
+                  title={doc.title}
+                  selection={selection}
+                  editor={editor}
+                  onApplied={() => setVersionsKey((key) => key + 1)}
+                />
+              ) : null}
+              {tab === "versions" ? (
+                <VersionsPanel
+                  documentId={doc.id}
+                  refreshKey={versionsKey}
+                  onRestored={refreshDocument}
+                />
+              ) : null}
+              {tab === "exports" ? (
+                <ExportsPanel
+                  documentId={doc.id}
+                  onVersionCreated={() => setVersionsKey((key) => key + 1)}
+                />
+              ) : null}
+            </div>
+          </div>
+        </aside>
+
+        <nav
+          aria-label="Document tools"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        >
+          <div className="mx-auto grid max-w-md grid-cols-3 gap-1">
+            {tabs.map((item) => {
+              const Icon =
+                item.id === "ai"
+                  ? Sparkles
+                  : item.id === "versions"
+                    ? History
+                    : FileText;
+              const active = sheetOpen && tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(item.id);
+                    setSheetOpen(true);
+                  }}
+                  className={cn(
+                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg font-display text-[11.5px] font-medium transition-colors",
+                    active ? "text-brand" : "text-muted",
+                  )}
+                >
+                  <Icon size={18} />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </AppShell>
   );

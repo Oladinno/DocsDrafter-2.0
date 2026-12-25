@@ -181,7 +181,7 @@ export function AppShell({
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             aria-controls="mobile-menu"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-ink shadow-l1 sm:hidden"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-ink shadow-l1 sm:hidden"
           >
             {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
@@ -268,7 +268,7 @@ export function SearchInput({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         className={cn(
-          "focus-ring h-9 w-56 rounded-lg border border-line bg-white pl-8 pr-3 text-[13.5px] text-ink placeholder:text-subtle shadow-l1 transition-all focus:w-72",
+          "focus-ring h-11 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-[16px] text-ink placeholder:text-subtle shadow-l1 transition-all sm:h-9 sm:w-56 sm:text-[13.5px] sm:focus:w-72",
           className,
         )}
       />

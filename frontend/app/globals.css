@@ -75,6 +75,15 @@ h6,
   background: rgba(81, 69, 205, 0.18);
 }
 
+/* Keep form text at 16px on phones so iOS does not zoom on focus. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* ---------- Editor surface ---------- */
 
 .tiptap {

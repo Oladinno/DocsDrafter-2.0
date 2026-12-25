@@ -148,7 +148,7 @@ export function ExportsPanel({
                     href={absoluteUrl(record.downloadUrl)}
                     download={record.fileName}
                     title="Download"
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-lavender hover:text-brand"
+                    className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-lavender hover:text-brand sm:h-7 sm:w-7"
                   >
                     <Download size={14} />
                   </a>
@@ -157,7 +157,7 @@ export function ExportsPanel({
                   type="button"
                   onClick={() => remove(record.id)}
                   title="Delete export"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-subtle transition-colors hover:bg-red-50 hover:text-danger"
+                  className="flex h-11 w-11 items-center justify-center rounded-md text-subtle transition-colors hover:bg-red-50 hover:text-danger sm:h-7 sm:w-7"
                 >
                   <Trash2 size={13} />
                 </button>
