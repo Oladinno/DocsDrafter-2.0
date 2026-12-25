@@ -42,8 +42,6 @@ export default function RecruitmentPage() {
   const [showJobModal, setShowJobModal] = React.useState(false);
   const [editingJob, setEditingJob] = React.useState<JobPosting | null>(null);
   const [jobTitle, setJobTitle] = React.useState("");
-  const [jobLocation, setJobLocation] = React.useState("Remote");
-  const [jobSalaryRange, setJobSalaryRange] = React.useState("$100k - $130k");
   const [jobLocation, setJobLocation] = React.useState("Remote / Lagos");
   const [jobSalaryRange, setJobSalaryRange] = React.useState("₦8,000,000 - ₦12,000,000");
   const [jobDescription, setJobDescription] = React.useState("");
@@ -59,7 +57,6 @@ export default function RecruitmentPage() {
 
   // Offer Letter Generation Modal State
   const [offerCandidate, setOfferCandidate] = React.useState<Candidate | null>(null);
-  const [offerSalary, setOfferSalary] = React.useState("115000");
   const [offerSalary, setOfferSalary] = React.useState("10000000");
   const [offerStartDate, setOfferStartDate] = React.useState("2026-12-01");
   const [offerGenerating, setOfferGenerating] = React.useState(false);
