@@ -7,6 +7,7 @@ import * as React from "react";
 import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
 import { TemplateDialog } from "@/components/template-dialog";
 import { Badge, Card, EmptyState, Spinner } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import type { Document, DocumentSummary, Template } from "@/lib/types";
@@ -27,6 +28,8 @@ function Documents() {
   const [query, setQuery] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [activeTemplate, setActiveTemplate] = React.useState<Template | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<DocumentSummary | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -72,14 +75,22 @@ function Documents() {
     }
   }
 
-  async function deleteDocument(doc: DocumentSummary, e: React.MouseEvent) {
+  function deleteDocument(doc: DocumentSummary, e: React.MouseEvent) {
     e.stopPropagation();
-    if (!confirm(`Delete "${doc.title}"? This cannot be undone.`)) return;
+    setDeleteTarget(doc);
+  }
+
+  async function confirmDeleteDocument() {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await apiDelete(`/api/documents/${doc.id}`);
-      setDocuments((prev) => (prev ? prev.filter((d) => d.id !== doc.id) : prev));
+      await apiDelete(`/api/documents/${deleteTarget.id}`);
+      setDocuments((prev) => (prev ? prev.filter((d) => d.id !== deleteTarget.id) : prev));
+      setDeleteTarget(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete document");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -234,6 +245,15 @@ function Documents() {
         </aside>
       </div>
       <TemplateDialog template={activeTemplate} onClose={() => setActiveTemplate(null)} />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteDocument}
+        title="Delete document"
+        description={`Delete "${deleteTarget?.title ?? ""}"? This cannot be undone.`}
+        confirmLabel="Delete"
+        busy={deleting}
+      />
     </AppShell>
   );
 }

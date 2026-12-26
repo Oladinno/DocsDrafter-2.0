@@ -18,6 +18,9 @@ import * as React from "react";
 
 import { AppShell, RequireAuth } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 
 interface CategoryItem {
@@ -65,6 +68,11 @@ function RepositoryView() {
   // Modals
   const [showFolderModal, setShowFolderModal] = React.useState(false);
   const [folderName, setFolderName] = React.useState("");
+  const [renameFolderTarget, setRenameFolderTarget] = React.useState<FolderItem | null>(null);
+  const [renameFolderValue, setRenameFolderValue] = React.useState("");
+  const [deleteFolderTarget, setDeleteFolderTarget] = React.useState<FolderItem | null>(null);
+  const [renameFileTarget, setRenameFileTarget] = React.useState<FileItem | null>(null);
+  const [renameFileValue, setRenameFileValue] = React.useState("");
   const [showCategoryModal, setShowCategoryModal] = React.useState(false);
   const [categoryName, setCategoryName] = React.useState("");
   const [showUploadModal, setShowUploadModal] = React.useState(false);
@@ -120,24 +128,38 @@ function RepositoryView() {
     }
   };
 
-  const handleRenameFolder = async (folder: FolderItem) => {
-    const next = window.prompt("New folder name:", folder.name);
-    if (!next?.trim() || next.trim() === folder.name) return;
+  const handleRenameFolder = (folder: FolderItem) => {
+    setRenameFolderTarget(folder);
+    setRenameFolderValue(folder.name);
+  };
+
+  const confirmRenameFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renameFolderTarget || !renameFolderValue.trim() || renameFolderValue.trim() === renameFolderTarget.name) {
+      setRenameFolderTarget(null);
+      return;
+    }
     try {
-      await api.patch(`/api/repository/folders/${folder.id}`, { name: next.trim() });
+      await api.patch(`/api/repository/folders/${renameFolderTarget.id}`, { name: renameFolderValue.trim() });
       setBanner({ type: "ok", text: "Folder renamed." });
+      setRenameFolderTarget(null);
       await loadData();
     } catch (err: any) {
       setBanner({ type: "error", text: err.message || "Failed to rename folder" });
     }
   };
 
-  const handleDeleteFolder = async (folder: FolderItem) => {
-    if (!window.confirm(`Delete folder "${folder.name}"?`)) return;
+  const handleDeleteFolder = (folder: FolderItem) => {
+    setDeleteFolderTarget(folder);
+  };
+
+  const confirmDeleteFolder = async () => {
+    if (!deleteFolderTarget) return;
     try {
-      await api.delete(`/api/repository/folders/${folder.id}`);
-      if (selectedFolder === folder.id) setSelectedFolder("all");
+      await api.delete(`/api/repository/folders/${deleteFolderTarget.id}`);
+      if (selectedFolder === deleteFolderTarget.id) setSelectedFolder("all");
       setBanner({ type: "ok", text: "Folder deleted." });
+      setDeleteFolderTarget(null);
       await loadData();
     } catch (err: any) {
       setBanner({ type: "error", text: err.message || "Failed to delete folder" });
@@ -192,12 +214,21 @@ function RepositoryView() {
     }
   };
 
-  const handleRenameFile = async (f: FileItem) => {
-    const next = window.prompt("New file title:", f.title);
-    if (!next?.trim() || next.trim() === f.title) return;
+  const handleRenameFile = (f: FileItem) => {
+    setRenameFileTarget(f);
+    setRenameFileValue(f.title);
+  };
+
+  const confirmRenameFile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renameFileTarget || !renameFileValue.trim() || renameFileValue.trim() === renameFileTarget.title) {
+      setRenameFileTarget(null);
+      return;
+    }
     try {
-      await api.patch(`/api/repository/files/${f.id}`, { title: next.trim() });
+      await api.patch(`/api/repository/files/${renameFileTarget.id}`, { title: renameFileValue.trim() });
       setBanner({ type: "ok", text: "File renamed." });
+      setRenameFileTarget(null);
       await loadData();
     } catch (err: any) {
       setBanner({ type: "error", text: err.message || "Failed to rename file" });
@@ -651,6 +682,58 @@ function RepositoryView() {
           </div>
         </div>
       )}
+      <Dialog
+        open={Boolean(renameFolderTarget)}
+        onClose={() => setRenameFolderTarget(null)}
+        title="Rename folder"
+      >
+        <form onSubmit={confirmRenameFolder} className="space-y-3">
+          <Field label="Folder name">
+            <Input
+              required
+              value={renameFolderValue}
+              onChange={(e) => setRenameFolderValue(e.target.value)}
+            />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setRenameFolderTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save</Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(renameFileTarget)}
+        onClose={() => setRenameFileTarget(null)}
+        title="Rename file"
+      >
+        <form onSubmit={confirmRenameFile} className="space-y-3">
+          <Field label="File title">
+            <Input
+              required
+              value={renameFileValue}
+              onChange={(e) => setRenameFileValue(e.target.value)}
+            />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setRenameFileTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save</Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteFolderTarget)}
+        onClose={() => setDeleteFolderTarget(null)}
+        onConfirm={confirmDeleteFolder}
+        title="Delete folder"
+        description={`Delete folder "${deleteFolderTarget?.name ?? ""}"?`}
+        confirmLabel="Delete"
+      />
     </AppShell>
   );
 }
