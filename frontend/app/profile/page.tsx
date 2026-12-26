@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import * as React from "react";
 
 import { AppShell, RequireAuth } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, Spinner } from "@/components/ui/card";
+import { Field, Input } from "@/components/ui/input";
+import { apiGet, apiPatch } from "@/lib/api";
 
 interface EssDashboard {
   employee: {
@@ -44,138 +49,193 @@ interface EssDashboard {
 }
 
 export default function ProfileEssPage() {
-  const [data, setData] = useState<EssDashboard | null>(null);
-  const [phone, setPhone] = useState("");
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  return (
+    <RequireAuth>
+      <AppShell>
+        <ProfileWorkspace />
+      </AppShell>
+    </RequireAuth>
+  );
+}
 
-  async function load() {
-    const res = await fetch("/api/ess/dashboard", { credentials: "include" });
-    if (res.ok) {
-      const json: EssDashboard = await res.json();
+function ProfileWorkspace() {
+  const [data, setData] = React.useState<EssDashboard | null>(null);
+  const [phone, setPhone] = React.useState("");
+  const [savedMsg, setSavedMsg] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
+
+  const load = React.useCallback(async () => {
+    try {
+      const json = await apiGet<EssDashboard>("/api/ess/dashboard");
       setData(json);
       setPhone(json.employee?.phone || "");
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load self-service workspace");
     }
-  }
-
-  useEffect(() => {
-    void load();
   }, []);
+
+  React.useEffect(() => {
+    void load();
+  }, [load]);
 
   async function savePhone(e: React.FormEvent) {
     e.preventDefault();
-    const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
-    const { csrfToken } = await csrfRes.json();
-    const res = await fetch("/api/ess/profile", {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      body: JSON.stringify({ phone }),
-    });
-    if (res.ok) {
+    setSaving(true);
+    setSavedMsg(null);
+    setError(null);
+    try {
+      await apiPatch("/api/ess/profile", { phone });
       setSavedMsg("Profile updated.");
       await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update profile");
+    } finally {
+      setSaving(false);
     }
   }
 
-  if (!data) {
+  if (!data && !error) {
     return (
-      <RequireAuth>
-        <AppShell>
-          <div className="py-12 text-center text-[13.5px] text-muted">Loading self-service workspace...</div>
-        </AppShell>
-      </RequireAuth>
+      <div className="flex justify-center py-12">
+        <Spinner />
+      </div>
     );
   }
 
   return (
-    <RequireAuth>
-      <AppShell>
-        <div className="space-y-6">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[22px] font-semibold text-ink">
+            Employee Self-Service
+          </h1>
+          <p className="mt-1 text-[13.5px] text-muted">
+            Your personal profile, onboarding tasks, leave balances, and personal documents.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/leave">
+            <Button variant="primary">Request leave</Button>
+          </Link>
+          <Link href="/repository">
+            <Button variant="secondary">My documents</Button>
+          </Link>
+        </div>
+      </div>
+
+      {error ? (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger">
+          {error}
+        </p>
+      ) : null}
+
+      {data?.employee ? (
+        <Card className="space-y-4 p-5">
           <div>
-            <h1 className="font-display text-[22px] font-semibold text-ink">Employee Self-Service</h1>
-            <p className="mt-1 text-[13.5px] text-muted">
-              Your personal profile, onboarding tasks, leave balances, and notifications.
+            <h2 className="font-display text-lg font-medium text-ink">
+              {data.employee.first_name} {data.employee.last_name} ({data.employee.employee_code})
+            </h2>
+            <p className="text-xs text-muted">
+              {data.employee.job_title} · {data.employee.email} · Status:{" "}
+              {data.employee.employment_status}
             </p>
           </div>
-
-      {data.employee ? (
-        <section className="rounded-lg border bg-white p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-medium">
-                {data.employee.first_name} {data.employee.last_name} ({data.employee.employee_code})
-              </h2>
-              <p className="text-xs text-gray-500">
-                {data.employee.job_title} · {data.employee.email} · Status: {data.employee.employment_status}
-              </p>
-            </div>
-          </div>
-          <form onSubmit={savePhone} className="flex items-end gap-3">
-            <div>
-              <label className="block text-xs text-gray-600">Phone Number</label>
-              <input
+          <form onSubmit={savePhone} className="flex flex-wrap items-end gap-3">
+            <Field label="Phone Number">
+              <Input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="mt-1 rounded border px-3 py-1.5 text-sm"
                 placeholder="+1 555 0100"
               />
-            </div>
-            <button
-              type="submit"
-              className="rounded bg-black px-4 py-1.5 text-sm text-white hover:bg-gray-800"
-            >
-              Save
-            </button>
-            {savedMsg && <span className="text-xs text-green-700">{savedMsg}</span>}
+            </Field>
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? "Saving…" : "Save"}
+            </Button>
+            {savedMsg ? <span className="text-xs text-emerald-700">{savedMsg}</span> : null}
           </form>
-        </section>
+        </Card>
       ) : (
-        <div className="rounded-lg border p-4 text-sm text-gray-500">
+        <Card className="p-4 text-sm text-muted">
           No employee profile linked to your user account.
-        </div>
+        </Card>
       )}
 
-      {data.onboarding && (
-        <section className="rounded-lg border bg-white p-5 space-y-3">
-          <h2 className="text-lg font-medium">Onboarding ({data.onboarding.status})</h2>
-          <div className="divide-y rounded border">
+      {data?.onboarding ? (
+        <Card className="space-y-3 p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-medium text-ink">
+              Onboarding ({data.onboarding.status.replace("_", " ")})
+            </h2>
+            <Link href="/onboarding" className="text-xs font-medium text-brand hover:underline">
+              Open onboarding checklist
+            </Link>
+          </div>
+          <div className="divide-y divide-line rounded-lg border border-line">
             {data.onboarding.tasks.map((t) => (
               <div key={t.id} className="flex items-center justify-between p-3 text-sm">
-                <span>{t.title}</span>
-                <span className="rounded bg-gray-100 px-2 py-0.5 text-xs">{t.status}</span>
+                <span className="text-ink">{t.title}</span>
+                <Badge
+                  className={
+                    t.status === "completed"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-canvas text-muted"
+                  }
+                >
+                  {t.status}
+                </Badge>
               </div>
             ))}
           </div>
-        </section>
-      )}
+        </Card>
+      ) : null}
 
-      <section className="rounded-lg border bg-white p-5 space-y-3">
-        <h2 className="text-lg font-medium">Leave Balances</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {data.leave_balances.map((b) => (
-            <div key={b.id} className="rounded border p-3 text-sm">
-              <div className="font-medium">Year {b.year}</div>
-              <div className="text-xs text-gray-600">
-                Available: {b.available_days} · Used: {b.used_days} · Pending: {b.pending_days}
+      {data ? (
+        <>
+          <Card className="space-y-3 p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-medium text-ink">Leave Balances</h2>
+              <Link href="/leave" className="text-xs font-medium text-brand hover:underline">
+                Manage leave
+              </Link>
+            </div>
+            {data.leave_balances.length === 0 ? (
+              <p className="text-sm text-muted">No leave balances available.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {data.leave_balances.map((b) => (
+                  <div key={b.id} className="rounded-lg border border-line p-3 text-sm">
+                    <div className="font-medium text-ink">Year {b.year}</div>
+                    <div className="mt-0.5 text-xs text-muted">
+                      Available: <strong className="text-ink">{b.available_days}</strong> · Used:{" "}
+                      {b.used_days} · Pending: {b.pending_days}
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            )}
+          </Card>
 
-      <section className="rounded-lg border bg-white p-5 space-y-3">
-        <h2 className="text-lg font-medium">Notifications ({data.notifications.length})</h2>
-        <div className="divide-y rounded border">
-          {data.notifications.map((n) => (
-            <div key={n.id} className="p-3 text-sm">
-              <div className="font-medium">{n.title}</div>
-              <div className="text-xs text-gray-500">{n.message}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-        </div>
-      </AppShell>
-    </RequireAuth>
+          <Card className="space-y-3 p-5">
+            <h2 className="font-display text-lg font-medium text-ink">
+              Recent Notifications ({data.notifications.length})
+            </h2>
+            {data.notifications.length === 0 ? (
+              <p className="text-sm text-muted">No notifications yet.</p>
+            ) : (
+              <div className="divide-y divide-line rounded-lg border border-line">
+                {data.notifications.map((n) => (
+                  <div key={n.id} className="p-3 text-sm">
+                    <div className="font-medium text-ink">{n.title}</div>
+                    <div className="text-xs text-muted">{n.message}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </>
+      ) : null}
+    </div>
   );
 }

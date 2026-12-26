@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Plus, Upload } from "lucide-react";
+import * as React from "react";
 
 import { AppShell, RequireAuth } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, EmptyState, Spinner } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/input";
+import { apiGet, apiPatch, apiPost } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 interface OnboardingTask {
   id: string;
@@ -12,6 +19,7 @@ interface OnboardingTask {
   status: string;
   requires_document: boolean;
   review_status: string;
+  document_file_id?: string | null;
 }
 
 interface OnboardingChecklist {
@@ -26,134 +34,301 @@ interface OnboardingChecklist {
   tasks: OnboardingTask[];
 }
 
-export default function OnboardingPage() {
-  const [checklists, setChecklists] = useState<OnboardingChecklist[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+interface EmployeeOption {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+}
 
-  async function load() {
+export default function OnboardingPage() {
+  return (
+    <RequireAuth>
+      <AppShell>
+        <OnboardingWorkspace />
+      </AppShell>
+    </RequireAuth>
+  );
+}
+
+function OnboardingWorkspace() {
+  const { user } = useAuth();
+  const role = user?.role ?? "";
+  const isHr = role === "company_admin" || role === "hr_admin";
+
+  const [checklists, setChecklists] = React.useState<OnboardingChecklist[]>([]);
+  const [employees, setEmployees] = React.useState<EmployeeOption[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+
+  // Start onboarding modal
+  const [showStartModal, setShowStartModal] = React.useState(false);
+  const [selectedEmpId, setSelectedEmpId] = React.useState("");
+  const [starting, setStarting] = React.useState(false);
+  const [uploadingTaskId, setUploadingTaskId] = React.useState<string | null>(null);
+
+  const load = React.useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await fetch("/api/onboarding", { credentials: "include" });
-      if (!res.ok) throw new Error(`Failed to load onboarding (${res.status})`);
-      setChecklists(await res.json());
+      const data = await apiGet<OnboardingChecklist[]>("/api/onboarding");
+      setChecklists(data);
+      if (isHr) {
+        const emps = await apiGet<EmployeeOption[]>("/api/employees").catch(() => []);
+        setEmployees(emps);
+        if (emps.length > 0 && !selectedEmpId) {
+          setSelectedEmpId(emps[0].id);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error loading onboarding");
     } finally {
       setLoading(false);
     }
-  }
+  }, [isHr, selectedEmpId]);
 
-  useEffect(() => {
+  React.useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
-  async function getCsrf() {
-    const r = await fetch("/api/auth/csrf", { credentials: "include" });
-    const d = await r.json();
-    return d.csrfToken as string;
+  async function handleStartOnboarding(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedEmpId) return;
+    setStarting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPost("/api/onboarding/start", { employee_id: selectedEmpId });
+      setShowStartModal(false);
+      setNotice("Onboarding checklist started.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start onboarding");
+    } finally {
+      setStarting(false);
+    }
   }
 
   async function toggleTask(taskId: string, nextStatus: string) {
-    const csrf = await getCsrf();
-    await fetch(`/api/onboarding/tasks/${taskId}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    await load();
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPatch(`/api/onboarding/tasks/${taskId}`, { status: nextStatus });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update task");
+    }
+  }
+
+  async function uploadTaskDocument(taskId: string, file: File | undefined) {
+    if (!file) return;
+    setUploadingTaskId(taskId);
+    setError(null);
+    setNotice(null);
+    try {
+      const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
+      const { csrfToken: csrf } = (await csrfRes.json()) as { csrfToken: string };
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("category", "onboarding");
+      const res = await fetch("/api/repository/files/upload", {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-CSRF-Token": csrf },
+        body: fd,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ detail: "Upload failed" }));
+        throw new Error(body.detail || "Upload failed");
+      }
+      const uploaded = (await res.json()) as { id: string };
+      await apiPatch(`/api/onboarding/tasks/${taskId}`, {
+        document_file_id: uploaded.id,
+        status: "completed",
+      });
+      setNotice("Document uploaded and task marked completed.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload document");
+    } finally {
+      setUploadingTaskId(null);
+    }
   }
 
   async function completeChecklist(checklistId: string) {
-    const csrf = await getCsrf();
-    await fetch(`/api/onboarding/${checklistId}/complete`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "X-CSRF-Token": csrf },
-    });
-    await load();
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPost(`/api/onboarding/${checklistId}/complete`);
+      setNotice("Onboarding checklist marked completed.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not complete checklist");
+    }
   }
 
   return (
-    <RequireAuth>
-      <AppShell>
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="font-display text-[22px] font-semibold text-ink">Employee Onboarding</h1>
-              <p className="mt-1 text-[13.5px] text-muted">
-                Track new-hire checklists, task completion, and activation.
-              </p>
-            </div>
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[22px] font-semibold text-ink">Employee Onboarding</h1>
+          <p className="mt-1 text-[13.5px] text-muted">
+            Track new-hire checklists, task completion, document uploads, and activation.
+          </p>
+        </div>
+        {isHr ? (
+          <Button variant="primary" onClick={() => setShowStartModal(true)}>
+            <Plus size={14} /> Start onboarding
+          </Button>
+        ) : null}
+      </div>
 
-      {loading && <p className="text-sm text-gray-500">Loading onboarding...</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error ? (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800">
+          {notice}
+        </p>
+      ) : null}
 
-      {!loading && checklists.length === 0 && (
-        <div className="rounded-lg border p-6 text-sm text-gray-500">
-          No onboarding checklists found. Convert a hired candidate or start onboarding from an employee profile.
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Spinner />
+        </div>
+      ) : checklists.length === 0 ? (
+        <EmptyState
+          title="No onboarding checklists found"
+          description="Convert a hired candidate or start onboarding for an employee."
+          action={
+            isHr ? (
+              <Button variant="primary" onClick={() => setShowStartModal(true)}>
+                <Plus size={14} /> Start onboarding
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+          {checklists.map((c) => (
+            <Card key={c.id} className="space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-medium text-ink">
+                    {c.employee_name || c.employee_id}
+                  </h2>
+                  <p className="text-xs text-muted">{c.employee_email}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-sm font-medium text-ink">
+                    {c.completion_percentage}% ({c.completed_tasks}/{c.total_tasks})
+                  </span>
+                  <Badge
+                    className={
+                      c.status === "completed"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-canvas text-muted"
+                    }
+                  >
+                    {c.status.replace("_", " ")}
+                  </Badge>
+                  {isHr && c.status !== "completed" ? (
+                    <Button size="compact" onClick={() => void completeChecklist(c.id)}>
+                      Mark Completed
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="divide-y divide-line rounded-lg border border-line">
+                {c.tasks.map((t) => {
+                  const hrOnly = t.assignee_role === "hr" && !isHr;
+                  return (
+                    <div
+                      key={t.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
+                    >
+                      <div>
+                        <div className="font-medium text-ink">{t.title}</div>
+                        <div className="text-xs text-muted">
+                          {t.description} · Role: {t.assignee_role}
+                          {t.requires_document ? " · Document required" : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {t.requires_document ? (
+                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas">
+                            <Upload size={12} />
+                            {uploadingTaskId === t.id
+                              ? "Uploading…"
+                              : t.document_file_id
+                                ? "Replace doc"
+                                : "Upload doc"}
+                            <input
+                              type="file"
+                              className="hidden"
+                              disabled={uploadingTaskId === t.id || hrOnly}
+                              onChange={(e) => void uploadTaskDocument(t.id, e.target.files?.[0])}
+                            />
+                          </label>
+                        ) : null}
+                        <Button
+                          size="compact"
+                          variant={t.status === "completed" ? "secondary" : "primary"}
+                          disabled={hrOnly}
+                          title={hrOnly ? "Assigned exclusively to HR" : undefined}
+                          onClick={() =>
+                            void toggleTask(
+                              t.id,
+                              t.status === "completed" ? "pending" : "completed",
+                            )
+                          }
+                        >
+                          {t.status}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          ))}
         </div>
       )}
 
-      <div className="space-y-4">
-        {checklists.map((c) => (
-          <div key={c.id} className="rounded-lg border bg-white p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-medium text-lg">
-                  {c.employee_name || c.employee_id}
-                </h2>
-                <p className="text-xs text-gray-500">{c.employee_email}</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-medium">
-                  {c.completion_percentage}% ({c.completed_tasks}/{c.total_tasks})
-                </span>
-                <span className="rounded-full bg-gray-100 px-3 py-1 text-xs capitalize">
-                  {c.status.replace("_", " ")}
-                </span>
-                {c.status !== "completed" && (
-                  <button
-                    onClick={() => void completeChecklist(c.id)}
-                    className="rounded bg-black px-3 py-1.5 text-xs text-white hover:bg-gray-800"
-                  >
-                    Mark Completed
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="divide-y rounded border">
-              {c.tasks.map((t) => (
-                <div key={t.id} className="flex items-center justify-between p-3 text-sm">
-                  <div>
-                    <div className="font-medium">{t.title}</div>
-                    <div className="text-xs text-gray-500">
-                      {t.description} · Role: {t.assignee_role}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() =>
-                      void toggleTask(t.id, t.status === "completed" ? "pending" : "completed")
-                    }
-                    className={`rounded px-2.5 py-1 text-xs ${
-                      t.status === "completed"
-                        ? "bg-green-100 text-green-800"
-                        : "bg-gray-100 text-gray-700"
-                    }`}
-                  >
-                    {t.status}
-                  </button>
-                </div>
+      <Dialog
+        open={showStartModal}
+        onClose={() => setShowStartModal(false)}
+        title="Start Employee Onboarding"
+      >
+        <form onSubmit={handleStartOnboarding} className="space-y-3">
+          <Field label="Employee">
+            <select
+              required
+              value={selectedEmpId}
+              onChange={(e) => setSelectedEmpId(e.target.value)}
+              className="focus-ring h-9 w-full rounded-lg border border-line bg-white px-3 text-[13.5px] text-ink"
+            >
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.first_name} {emp.last_name} ({emp.email})
+                </option>
               ))}
-            </div>
+            </select>
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setShowStartModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={starting || employees.length === 0}>
+              {starting ? "Starting…" : "Start onboarding"}
+            </Button>
           </div>
-        ))}
-      </div>
-        </div>
-      </AppShell>
-    </RequireAuth>
+        </form>
+      </Dialog>
+    </div>
   );
 }

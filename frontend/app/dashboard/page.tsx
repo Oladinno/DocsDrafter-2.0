@@ -1,6 +1,14 @@
 "use client";
 
-import { Briefcase, FileText, Users } from "lucide-react";
+import {
+  Briefcase,
+  Calendar,
+  ClipboardCheck,
+  FileText,
+  FolderOpen,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 
@@ -21,17 +29,35 @@ export default function DashboardPage() {
 function Home() {
   const { user } = useAuth();
   const [overview, setOverview] = React.useState<CompanyOverview | null>(null);
+  const [pendingLeaveCount, setPendingLeaveCount] = React.useState<number | null>(null);
+  const [onboardingCount, setOnboardingCount] = React.useState<number | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+
+  const role = user?.role ?? "";
+  const hrAdmin = role === "company_admin" || role === "hr_admin";
+  const isManager = role === "manager";
+  const isRecruiter = role === "recruiter";
+  const isEmployee = role === "employee";
 
   React.useEffect(() => {
     apiGet<CompanyOverview>("/api/company/overview")
       .then(setOverview)
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
-  }, []);
+
+    if (hrAdmin || isManager || isEmployee) {
+      apiGet<Array<{ status: string }>>("/api/leave/requests")
+        .then((reqs) => setPendingLeaveCount(reqs.filter((r) => r.status === "pending").length))
+        .catch(() => undefined);
+    }
+    if (hrAdmin || isEmployee) {
+      apiGet<Array<{ status: string }>>("/api/onboarding")
+        .then((list) => setOnboardingCount(list.filter((c) => c.status !== "completed").length))
+        .catch(() => undefined);
+    }
+  }, [hrAdmin, isManager, isEmployee]);
 
   const company = overview?.company ?? user?.company;
-  const role = user?.role ?? "";
-  const hrAdmin = role === "company_admin" || role === "hr_admin";
+
   const cards = [
     {
       label: "Employees",
@@ -39,15 +65,14 @@ function Home() {
       href: "/employees",
       icon: Users,
       show:
-        company?.employeesEnabled &&
-        (hrAdmin || role === "manager" || role === "employee"),
+        company?.employeesEnabled && (hrAdmin || isManager || isEmployee),
     },
     {
       label: "Open jobs",
       value: overview?.openJobs ?? "—",
       href: "/recruitment",
       icon: Briefcase,
-      show: company?.recruitmentEnabled && (hrAdmin || role === "recruiter"),
+      show: company?.recruitmentEnabled && (hrAdmin || isRecruiter),
     },
     {
       label: "Documents",
@@ -56,7 +81,43 @@ function Home() {
       icon: FileText,
       show: company?.documentsEnabled && hrAdmin,
     },
+    {
+      label: isEmployee ? "My pending leave" : "Pending leave approvals",
+      value: pendingLeaveCount ?? "—",
+      href: "/leave",
+      icon: Calendar,
+      show: hrAdmin || isManager || isEmployee,
+    },
+    {
+      label: "Active onboarding",
+      value: onboardingCount ?? "—",
+      href: "/onboarding",
+      icon: ClipboardCheck,
+      show: hrAdmin || isEmployee,
+    },
+    {
+      label: "My Self-Service",
+      value: "ESS",
+      href: "/profile",
+      icon: UserCheck,
+      show: isEmployee,
+    },
+    {
+      label: "Document Repository",
+      value: "Files",
+      href: "/repository",
+      icon: FolderOpen,
+      show: company?.documentsEnabled && (isEmployee || isManager),
+    },
   ];
+
+  const roleSubtitle = hrAdmin
+    ? "HR & Company Administration Overview"
+    : isManager
+      ? "Manager Team & Approval Overview"
+      : isRecruiter
+        ? "Recruitment & Pipeline Overview"
+        : "Employee Self-Service Overview";
 
   return (
     <AppShell>
@@ -65,7 +126,8 @@ function Home() {
           {company?.name || "Company home"}
         </h1>
         <p className="mt-1 text-[13.5px] text-muted">
-          Status: <span className="font-medium text-ink">{company?.status || "active"}</span>
+          {roleSubtitle} · Status:{" "}
+          <span className="font-medium text-ink">{company?.status || "active"}</span>
         </p>
       </div>
 
@@ -81,7 +143,7 @@ function Home() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {cards
               .filter((card) => card.show !== false)
               .map((card) => (
@@ -101,37 +163,41 @@ function Home() {
               ))}
           </div>
 
-          <section className="mt-8">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-[16px] font-semibold text-ink">
-                Recent documents
-              </h2>
-              {company?.documentsEnabled &&
-              (user?.role === "company_admin" || user?.role === "hr_admin") ? (
-                <Link href="/documents" className="text-[12.5px] font-medium text-brand hover:underline">
+          {company?.documentsEnabled && hrAdmin ? (
+            <section className="mt-8">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-display text-[16px] font-semibold text-ink">
+                  Recent documents
+                </h2>
+                <Link
+                  href="/documents"
+                  className="text-[12.5px] font-medium text-brand hover:underline"
+                >
                   View all
                 </Link>
-              ) : null}
-            </div>
-            <Card className="divide-y divide-line">
-              {(overview?.recentDocuments ?? []).length === 0 ? (
-                <p className="px-4 py-6 text-[13px] text-muted">No documents yet.</p>
-              ) : (
-                overview?.recentDocuments.map((doc: DocumentSummary) => (
-                  <Link
-                    key={doc.id}
-                    href={`/documents/${doc.id}`}
-                    className="block px-4 py-3 hover:bg-canvas"
-                  >
-                    <span className="font-display text-[14px] font-medium text-ink">{doc.title}</span>
-                    <span className="mt-0.5 block text-[12.5px] text-subtle">
-                      {doc.status} · {doc.wordCount} words
-                    </span>
-                  </Link>
-                ))
-              )}
-            </Card>
-          </section>
+              </div>
+              <Card className="divide-y divide-line">
+                {(overview?.recentDocuments ?? []).length === 0 ? (
+                  <p className="px-4 py-6 text-[13px] text-muted">No documents yet.</p>
+                ) : (
+                  overview?.recentDocuments.map((doc: DocumentSummary) => (
+                    <Link
+                      key={doc.id}
+                      href={`/documents/${doc.id}`}
+                      className="block px-4 py-3 hover:bg-canvas"
+                    >
+                      <span className="font-display text-[14px] font-medium text-ink">
+                        {doc.title}
+                      </span>
+                      <span className="mt-0.5 block text-[12.5px] text-subtle">
+                        {doc.status} · {doc.wordCount} words
+                      </span>
+                    </Link>
+                  ))
+                )}
+              </Card>
+            </section>
+          ) : null}
         </>
       )}
     </AppShell>

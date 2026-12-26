@@ -23,6 +23,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
+import { NotificationBell } from "@/components/notification-bell";
 import { Button } from "@/components/ui/button";
 import { homePath, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -170,6 +171,7 @@ export function AppShell({
 
           {search ? <div className="hidden md:block">{search}</div> : null}
           {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {role && role !== "super_admin" ? <NotificationBell /> : null}
 
           <div className="hidden items-center gap-2 border-l border-line pl-3 sm:flex">
             <div className="flex h-7 w-7 items-center justify-center rounded-full bg-lavender font-display text-[11px] font-semibold text-brand">
