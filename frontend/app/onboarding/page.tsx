@@ -79,8 +79,8 @@ function OnboardingWorkspace() {
       if (isHr) {
         const emps = await apiGet<EmployeeOption[]>("/api/employees").catch(() => []);
         setEmployees(emps);
-        if (emps.length > 0 && !selectedEmpId) {
-          setSelectedEmpId(emps[0].id);
+        if (emps.length > 0) {
+          setSelectedEmpId((prev) => prev || emps[0].id);
         }
       }
     } catch (err) {
@@ -88,7 +88,7 @@ function OnboardingWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [isHr, selectedEmpId]);
+  }, [isHr]);
 
   React.useEffect(() => {
     void load();
