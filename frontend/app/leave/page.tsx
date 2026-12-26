@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { AppShell, RequireAuth } from "@/components/app-shell";
+
 interface LeaveType {
   id: string;
   name: string;
@@ -87,13 +89,15 @@ export default function LeavePage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Leave Management</h1>
-        <p className="text-sm text-gray-500">
-          Leave types, employee balances, and approval requests.
-        </p>
-      </div>
+    <RequireAuth>
+      <AppShell>
+        <div className="space-y-6">
+          <div>
+            <h1 className="font-display text-[22px] font-semibold text-ink">Leave Management</h1>
+            <p className="mt-1 text-[13.5px] text-muted">
+              Leave types, employee balances, and approval requests.
+            </p>
+          </div>
 
       {loading && <p className="text-sm text-gray-500">Loading leave data...</p>}
 
@@ -156,6 +160,8 @@ export default function LeavePage() {
           ))}
         </div>
       </section>
-    </div>
+        </div>
+      </AppShell>
+    </RequireAuth>
   );
 }

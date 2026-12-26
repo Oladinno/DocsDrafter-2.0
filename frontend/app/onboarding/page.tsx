@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { AppShell, RequireAuth } from "@/components/app-shell";
+
 interface OnboardingTask {
   id: string;
   title: string;
@@ -74,15 +76,17 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Employee Onboarding</h1>
-          <p className="text-sm text-gray-500">
-            Track new-hire checklists, task completion, and activation.
-          </p>
-        </div>
-      </div>
+    <RequireAuth>
+      <AppShell>
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="font-display text-[22px] font-semibold text-ink">Employee Onboarding</h1>
+              <p className="mt-1 text-[13.5px] text-muted">
+                Track new-hire checklists, task completion, and activation.
+              </p>
+            </div>
+          </div>
 
       {loading && <p className="text-sm text-gray-500">Loading onboarding...</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -148,6 +152,8 @@ export default function OnboardingPage() {
           </div>
         ))}
       </div>
-    </div>
+        </div>
+      </AppShell>
+    </RequireAuth>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { AppShell, RequireAuth } from "@/components/app-shell";
+
 interface EssDashboard {
   employee: {
     id: string;
@@ -76,17 +78,25 @@ export default function ProfileEssPage() {
   }
 
   if (!data) {
-    return <div className="p-6 text-sm text-gray-500">Loading self-service workspace...</div>;
+    return (
+      <RequireAuth>
+        <AppShell>
+          <div className="py-12 text-center text-[13.5px] text-muted">Loading self-service workspace...</div>
+        </AppShell>
+      </RequireAuth>
+    );
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Employee Self-Service</h1>
-        <p className="text-sm text-gray-500">
-          Your personal profile, onboarding tasks, leave balances, and notifications.
-        </p>
-      </div>
+    <RequireAuth>
+      <AppShell>
+        <div className="space-y-6">
+          <div>
+            <h1 className="font-display text-[22px] font-semibold text-ink">Employee Self-Service</h1>
+            <p className="mt-1 text-[13.5px] text-muted">
+              Your personal profile, onboarding tasks, leave balances, and notifications.
+            </p>
+          </div>
 
       {data.employee ? (
         <section className="rounded-lg border bg-white p-5 space-y-4">
@@ -164,6 +174,8 @@ export default function ProfileEssPage() {
           ))}
         </div>
       </section>
-    </div>
+        </div>
+      </AppShell>
+    </RequireAuth>
   );
 }

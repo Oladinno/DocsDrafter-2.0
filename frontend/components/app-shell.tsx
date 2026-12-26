@@ -2,8 +2,11 @@
 
 import {
   Activity,
+  BarChart3,
   Briefcase,
   Building2,
+  Calendar,
+  ClipboardCheck,
   FileText,
   FolderOpen,
   LayoutDashboard,
@@ -109,8 +112,13 @@ export function AppShell({
           ...(company?.recruitmentEnabled && canRecruit
             ? [{ href: "/recruitment", label: "Recruitment", icon: Briefcase }]
             : []),
+          { href: "/leave", label: "Leave", icon: Calendar },
+          ...(hrAdmin || role === "employee"
+            ? [{ href: "/onboarding", label: "Onboarding", icon: ClipboardCheck }]
+            : []),
           ...(hrAdmin
             ? [
+                { href: "/reports", label: "Reports", icon: BarChart3 },
                 { href: "/company", label: "Company", icon: Building2 },
                 { href: "/settings/branding", label: "Branding", icon: Palette },
               ]
@@ -236,6 +244,13 @@ export function AppShell({
                 <div className="truncate text-[12px] text-subtle">
                   {user?.email || company?.name || ""}
                 </div>
+                <Link
+                  href="/profile"
+                  onClick={() => setMenuOpen(false)}
+                  className="mt-1 inline-block text-[12px] font-medium text-brand hover:underline"
+                >
+                  Profile
+                </Link>
               </div>
               <Button
                 type="button"
