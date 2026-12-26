@@ -24,9 +24,26 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DocsDrafter - Synthesized Document Workspace",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://docsdrafter.app"),
+  title: {
+    default: "DocsDrafter — HRMS & AI Document Workspace",
+    template: "%s | DocsDrafter",
+  },
   description:
-    "Draft, refine, version and export documents with structured AI assistance.",
+    "Integrated multi-tenant HRMS and AI document workspace for recruitment, onboarding, leave, and company documents.",
+  openGraph: {
+    type: "website",
+    siteName: "DocsDrafter",
+    title: "DocsDrafter — HRMS & AI Document Workspace",
+    description:
+      "Integrated multi-tenant HRMS and AI document workspace for recruitment, onboarding, leave, and company documents.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DocsDrafter — HRMS & AI Document Workspace",
+    description:
+      "Integrated multi-tenant HRMS and AI document workspace for recruitment, onboarding, leave, and company documents.",
+  },
 };
 
 export default function RootLayout({

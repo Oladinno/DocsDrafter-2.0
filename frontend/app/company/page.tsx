@@ -5,6 +5,7 @@ import * as React from "react";
 import { AppShell, RequireAuth } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/input";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import type { Company, User } from "@/lib/types";
@@ -24,6 +25,8 @@ function CompanyProfile() {
   const [users, setUsers] = React.useState<User[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [tempCreds, setTempCreds] = React.useState<{ email: string; password: string } | null>(null);
+  const [copiedCreds, setCopiedCreds] = React.useState(false);
   const [form, setForm] = React.useState({
     name: "",
     contactEmail: "",
@@ -79,7 +82,9 @@ function CompanyProfile() {
         "/api/company/users",
         member,
       );
-      setNotice(`Account created. Password: ${created.temporaryPassword}`);
+      setTempCreds({ email: created.email, password: created.temporaryPassword });
+      setCopiedCreds(false);
+      setNotice("Account created.");
       setMember({ name: "", email: "", password: "", role: "hr_admin" });
       await load();
     } catch (err) {
@@ -258,6 +263,44 @@ function CompanyProfile() {
           </ul>
         </Card>
       </div>
+      <Dialog
+        open={Boolean(tempCreds)}
+        onClose={() => setTempCreds(null)}
+        title="Temporary Account Credentials"
+        description="Share these one-time credentials with the user. They will not be shown again."
+      >
+        {tempCreds ? (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-line bg-canvas p-3 text-[13px]">
+              <div>
+                <span className="text-muted">Email: </span>
+                <span className="font-mono font-medium text-ink">{tempCreds.email}</span>
+              </div>
+              <div className="mt-1">
+                <span className="text-muted">Temporary password: </span>
+                <span className="font-mono font-semibold text-ink">{tempCreds.password}</span>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard.writeText(
+                    `Email: ${tempCreds.email}\nTemporary password: ${tempCreds.password}`,
+                  );
+                  setCopiedCreds(true);
+                }}
+              >
+                {copiedCreds ? "Copied!" : "Copy credentials"}
+              </Button>
+              <Button type="button" variant="primary" onClick={() => setTempCreds(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
     </AppShell>
   );
 }

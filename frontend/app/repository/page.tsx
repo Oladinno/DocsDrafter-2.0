@@ -193,10 +193,13 @@ function RepositoryView() {
       if (selectedFolder !== "all") fd.append("folder_id", selectedFolder);
       if (selectedCategory !== "all") fd.append("category_id", selectedCategory);
 
+      const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
+      const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
       const res = await fetch("/api/repository/files/upload", {
         method: "POST",
         body: fd,
         credentials: "include",
+        headers: { "X-CSRF-Token": csrfToken },
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
@@ -276,10 +279,13 @@ function RepositoryView() {
     try {
       const fd = new FormData();
       fd.append("file", file);
+      const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
+      const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
       const res = await fetch(`/api/repository/files/${replacingFileId}/replace`, {
         method: "POST",
         body: fd,
         credentials: "include",
+        headers: { "X-CSRF-Token": csrfToken },
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));

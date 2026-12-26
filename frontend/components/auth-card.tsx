@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Eye, EyeOff, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -18,6 +18,9 @@ export function AuthCard({
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [capsLock, setCapsLock] = React.useState(false);
   const [name, setName] = React.useState("");
   const [companyName, setCompanyName] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
@@ -32,6 +35,10 @@ export function AuthCard({
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    if (!isLogin && password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
     setBusy(true);
     try {
       const next = isLogin
@@ -81,6 +88,8 @@ export function AuthCard({
                 </Field>
                 <Field label="Your name">
                   <Input
+                    required
+                    minLength={2}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     placeholder="Ada Lovelace"
@@ -105,16 +114,57 @@ export function AuthCard({
               label="Password"
               hint={isLogin ? undefined : "at least 8 characters"}
             >
-              <Input
-                type="password"
-                required
-                minLength={isLogin ? 1 : 8}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="••••••••"
-                autoComplete={isLogin ? "current-password" : "new-password"}
-              />
+              <div className="relative">
+                <Input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={isLogin ? 1 : 8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  onKeyUp={(event) => setCapsLock(event.getModifierState("CapsLock"))}
+                  placeholder="••••••••"
+                  autoComplete={isLogin ? "current-password" : "new-password"}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {capsLock ? (
+                <p className="mt-1 text-[11.5px] text-amber-700">Caps Lock is on.</p>
+              ) : null}
+              {!isLogin && password.length > 0 ? (
+                <p className="mt-1 text-[11.5px] text-muted">
+                  Strength:{" "}
+                  <span className="font-medium text-ink">
+                    {password.length >= 12 && /[A-Z]/.test(password) && /\d/.test(password)
+                      ? "Strong"
+                      : password.length >= 8
+                        ? "Fair"
+                        : "Too short"}
+                  </span>
+                </p>
+              ) : null}
             </Field>
+
+            {!isLogin ? (
+              <Field label="Confirm password">
+                <Input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="new-password"
+                />
+              </Field>
+            ) : null}
           </div>
 
           {error ? (

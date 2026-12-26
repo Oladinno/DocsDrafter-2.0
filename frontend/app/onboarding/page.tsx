@@ -67,6 +67,8 @@ function OnboardingWorkspace() {
   const [selectedEmpId, setSelectedEmpId] = React.useState("");
   const [starting, setStarting] = React.useState(false);
   const [uploadingTaskId, setUploadingTaskId] = React.useState<string | null>(null);
+  const [inviteInfo, setInviteInfo] = React.useState<{ email: string; token: string } | null>(null);
+  const [copiedInvite, setCopiedInvite] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -156,6 +158,20 @@ function OnboardingWorkspace() {
     }
   }
 
+  async function sendInvite(employeeId: string, email: string | null) {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiPost<{ token: string }>("/api/onboarding/invitations", {
+        employee_id: employeeId,
+      });
+      setInviteInfo({ email: email || employeeId, token: res.token });
+      setCopiedInvite(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create activation invite");
+    }
+  }
+
   async function completeChecklist(checklistId: string) {
     setError(null);
     setNotice(null);
@@ -235,6 +251,15 @@ function OnboardingWorkspace() {
                   >
                     {c.status.replace("_", " ")}
                   </Badge>
+                  {isHr ? (
+                    <Button
+                      size="compact"
+                      variant="secondary"
+                      onClick={() => void sendInvite(c.employee_id, c.employee_email)}
+                    >
+                      Send invite
+                    </Button>
+                  ) : null}
                   {isHr && c.status !== "completed" ? (
                     <Button size="compact" onClick={() => void completeChecklist(c.id)}>
                       Mark Completed
@@ -328,6 +353,42 @@ function OnboardingWorkspace() {
             </Button>
           </div>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(inviteInfo)}
+        onClose={() => setInviteInfo(null)}
+        title="Employee Activation Invite"
+        description="Share this activation link with the employee so they can set their password and sign in."
+      >
+        {inviteInfo ? (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-line bg-canvas p-3 text-[12.5px] break-all">
+              <div className="text-muted">Employee: {inviteInfo.email}</div>
+              <div className="mt-1 font-mono text-ink">
+                {typeof window !== "undefined"
+                  ? `${window.location.origin}/activate?token=${inviteInfo.token}`
+                  : `/activate?token=${inviteInfo.token}`}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const url = `${window.location.origin}/activate?token=${inviteInfo.token}`;
+                  void navigator.clipboard.writeText(url);
+                  setCopiedInvite(true);
+                }}
+              >
+                {copiedInvite ? "Copied!" : "Copy invite link"}
+              </Button>
+              <Button type="button" variant="primary" onClick={() => setInviteInfo(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Dialog>
     </div>
   );
