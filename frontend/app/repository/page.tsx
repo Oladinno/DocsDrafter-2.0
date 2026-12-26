@@ -3,8 +3,10 @@
 import {
   Download,
   Edit3,
+  Eye,
   Folder,
   FolderPlus,
+  History,
   KeyRound,
   Plus,
   RefreshCw,
@@ -73,6 +75,14 @@ function RepositoryView() {
   const [deleteFolderTarget, setDeleteFolderTarget] = React.useState<FolderItem | null>(null);
   const [renameFileTarget, setRenameFileTarget] = React.useState<FileItem | null>(null);
   const [renameFileValue, setRenameFileValue] = React.useState("");
+  const [previewFile, setPreviewFile] = React.useState<FileItem | null>(null);
+  const [versionsFile, setVersionsFile] = React.useState<FileItem | null>(null);
+  const [versions, setVersions] = React.useState<
+    Array<{ id: string; version_number: number; original_filename: string; file_size: number; created_at: string }>
+  >([]);
+  const [versionsLoading, setVersionsLoading] = React.useState(false);
+  const [shareModalUrl, setShareModalUrl] = React.useState<string | null>(null);
+  const [copiedShare, setCopiedShare] = React.useState(false);
   const [showCategoryModal, setShowCategoryModal] = React.useState(false);
   const [categoryName, setCategoryName] = React.useState("");
   const [showUploadModal, setShowUploadModal] = React.useState(false);
@@ -267,9 +277,42 @@ function RepositoryView() {
       const url = res.share_url
         ? `${window.location.origin}${res.share_url}`
         : res.token || "Share link created";
-      setBanner({ type: "ok", text: `Share link: ${url}` });
+      setShareModalUrl(url);
+      setCopiedShare(false);
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(url).catch(() => undefined);
+        setCopiedShare(true);
+      }
+      setBanner({ type: "ok", text: "Share link created and copied to clipboard." });
     } catch (err: any) {
       setBanner({ type: "error", text: err.message || "Failed to create share link" });
+    }
+  };
+
+  const openVersions = async (f: FileItem) => {
+    setVersionsFile(f);
+    setVersionsLoading(true);
+    try {
+      const list = await api.get<
+        Array<{ id: string; version_number: number; original_filename: string; file_size: number; created_at: string }>
+      >(`/api/repository/files/${f.id}/versions`);
+      setVersions(Array.isArray(list) ? list : []);
+    } catch {
+      setVersions([]);
+    } finally {
+      setVersionsLoading(false);
+    }
+  };
+
+  const handleRestoreVersion = async (versionId: string) => {
+    if (!versionsFile) return;
+    try {
+      await api.post(`/api/repository/files/${versionsFile.id}/versions/${versionId}/restore`, {});
+      setBanner({ type: "ok", text: "Version restored." });
+      setVersionsFile(null);
+      await loadData();
+    } catch (err: any) {
+      setBanner({ type: "error", text: err.message || "Failed to restore version" });
     }
   };
 
@@ -526,6 +569,22 @@ function RepositoryView() {
                             </button>
                             <button
                               type="button"
+                              onClick={() => setPreviewFile(f)}
+                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
+                              title="Preview"
+                            >
+                              <Eye size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void openVersions(f)}
+                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
+                              title="Version history"
+                            >
+                              <History size={12} />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleShareFile(f)}
                               className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
                               title="Share link"
@@ -740,6 +799,105 @@ function RepositoryView() {
         description={`Delete folder "${deleteFolderTarget?.name ?? ""}"?`}
         confirmLabel="Delete"
       />
+
+      <Dialog
+        open={Boolean(previewFile)}
+        onClose={() => setPreviewFile(null)}
+        title={previewFile?.title || "File Preview"}
+        wide
+      >
+        {previewFile ? (
+          <div className="space-y-3">
+            {previewFile.mime_type.startsWith("image/") ? (
+              <img
+                src={`/api/repository/files/${previewFile.id}/download`}
+                alt={previewFile.title}
+                className="max-h-[70vh] w-full rounded-lg border border-line object-contain"
+              />
+            ) : previewFile.mime_type === "application/pdf" ||
+              previewFile.mime_type.startsWith("text/") ? (
+              <iframe
+                src={`/api/repository/files/${previewFile.id}/download`}
+                title={previewFile.title}
+                className="h-[70vh] w-full rounded-lg border border-line"
+              />
+            ) : (
+              <p className="rounded-lg border border-line bg-canvas p-4 text-sm text-muted">
+                Inline preview is not supported for {previewFile.mime_type}. Use Download to open
+                this file.
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <a
+                href={`/api/repository/files/${previewFile.id}/download`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-xs font-medium text-white hover:bg-brand-hover"
+              >
+                <Download size={13} /> Download
+              </a>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(versionsFile)}
+        onClose={() => setVersionsFile(null)}
+        title={`Version History — ${versionsFile?.title ?? ""}`}
+      >
+        {versionsLoading ? (
+          <p className="py-6 text-center text-sm text-muted">Loading versions…</p>
+        ) : versions.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted">No version history available.</p>
+        ) : (
+          <div className="divide-y divide-line rounded-lg border border-line">
+            {versions.map((v) => (
+              <div key={v.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+                <div>
+                  <div className="font-medium text-ink">
+                    v{v.version_number} · {v.original_filename}
+                  </div>
+                  <div className="text-xs text-muted">
+                    {(v.file_size / 1024).toFixed(1)} KB ·{" "}
+                    {new Date(v.created_at).toLocaleString()}
+                  </div>
+                </div>
+                <Button size="compact" variant="secondary" onClick={() => void handleRestoreVersion(v.id)}>
+                  Restore
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(shareModalUrl)}
+        onClose={() => setShareModalUrl(null)}
+        title="Share Link"
+      >
+        {shareModalUrl ? (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-line bg-canvas p-3 font-mono text-xs break-all text-ink">
+              {shareModalUrl}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard.writeText(shareModalUrl);
+                  setCopiedShare(true);
+                }}
+              >
+                {copiedShare ? "Copied!" : "Copy link"}
+              </Button>
+              <Button type="button" variant="primary" onClick={() => setShareModalUrl(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
     </AppShell>
   );
 }

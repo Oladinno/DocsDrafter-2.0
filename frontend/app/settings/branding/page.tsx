@@ -381,6 +381,71 @@ export default function BrandingSettingsPage() {
             </Button>
           </form>
 
+          <div className="rounded-lg border border-line bg-canvas p-4">
+            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
+              Live Document Preview
+            </div>
+            <div className="mx-auto max-w-md rounded-md border border-line bg-white p-6 shadow-l1">
+              <div
+                className={`flex items-center gap-3 border-b-2 pb-3 ${
+                  lhLayout === "logo_center"
+                    ? "flex-col text-center"
+                    : lhLayout === "logo_right"
+                      ? "flex-row-reverse text-right"
+                      : lhLayout === "split"
+                        ? "justify-between"
+                        : "justify-start text-left"
+                }`}
+                style={{ borderColor: branding?.primary_color || "#5145cd" }}
+              >
+                {branding?.has_logo ? (
+                  <img
+                    src={`/api/company/branding/logo?v=${logoVersion}`}
+                    alt="Company logo"
+                    className="h-8 w-auto object-contain"
+                  />
+                ) : (
+                  <div
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-xs font-bold text-white"
+                    style={{ backgroundColor: branding?.primary_color || "#5145cd" }}
+                  >
+                    LOGO
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div
+                    className="truncate text-sm font-semibold"
+                    style={{ color: branding?.primary_color || "#171923" }}
+                  >
+                    {lhName.trim() || "Standard Corporate"}
+                  </div>
+                  <div className="text-[11px] text-muted">Official Company Document</div>
+                </div>
+              </div>
+
+              <div className="my-5 space-y-2">
+                <div className="h-2.5 w-1/3 rounded bg-line" />
+                <div className="h-2 w-full rounded bg-canvas" />
+                <div className="h-2 w-11/12 rounded bg-canvas" />
+                <div className="h-2 w-4/5 rounded bg-canvas" />
+                <div className="pt-2">
+                  <div className="h-2 w-full rounded bg-canvas" />
+                  <div className="mt-1.5 h-2 w-3/4 rounded bg-canvas" />
+                </div>
+              </div>
+
+              <div
+                className="border-t pt-2 text-center text-[11px]"
+                style={{
+                  borderColor: branding?.secondary_color || "#e6e8ef",
+                  color: branding?.secondary_color || "#667085",
+                }}
+              >
+                {lhFooter.trim() || "Confidential — Internal & Authorized Recipients Only"}
+              </div>
+            </div>
+          </div>
+
           <div className="divide-y divide-line">
             {letterheads.map((lh) => (
               <div key={lh.id} className="flex items-center justify-between py-3 text-sm">
