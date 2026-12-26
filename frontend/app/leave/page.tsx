@@ -72,6 +72,7 @@ function LeaveWorkspace() {
   const [reqStart, setReqStart] = React.useState("");
   const [reqEnd, setReqEnd] = React.useState("");
   const [reqReason, setReqReason] = React.useState("");
+  const [dateError, setDateError] = React.useState<string | null>(null);
   const [submittingReq, setSubmittingReq] = React.useState(false);
 
   // Leave type modal (HR)
@@ -105,15 +106,15 @@ function LeaveWorkspace() {
       setTypes(tData);
       setBalances(bData);
       setRequests(rData);
-      if (tData.length > 0 && !reqTypeId) {
-        setReqTypeId(tData[0].id);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load leave data");
     } finally {
       setLoading(false);
     }
-  }, [reqTypeId]);
+  }, []);
+
+  // Default the request type once the list arrives, without refetching.
+  const effectiveReqTypeId = reqTypeId || types[0]?.id || "";
 
   React.useEffect(() => {
     void load();
@@ -121,12 +122,21 @@ function LeaveWorkspace() {
 
   async function handleSubmitRequest(e: React.FormEvent) {
     e.preventDefault();
+    setDateError(null);
+    if (!reqStart || !reqEnd) {
+      setDateError("Pick a start and an end date.");
+      return;
+    }
+    if (reqEnd < reqStart) {
+      setDateError("The end date must be on or after the start date.");
+      return;
+    }
     setSubmittingReq(true);
     setError(null);
     setNotice(null);
     try {
       await apiPost("/api/leave/requests", {
-        leave_type_id: reqTypeId,
+        leave_type_id: effectiveReqTypeId,
         start_date: new Date(`${reqStart}T00:00:00Z`).toISOString(),
         end_date: new Date(`${reqEnd}T23:59:59Z`).toISOString(),
         reason: reqReason.trim(),
@@ -238,6 +248,7 @@ function LeaveWorkspace() {
             <button
               type="button"
               onClick={() => setView("list")}
+              aria-pressed={view === "list"}
               className={`rounded-md px-3 py-1.5 text-xs font-medium ${
                 view === "list" ? "bg-lavender text-brand" : "text-muted hover:text-ink"
               }`}
@@ -247,6 +258,7 @@ function LeaveWorkspace() {
             <button
               type="button"
               onClick={() => setView("calendar")}
+              aria-pressed={view === "calendar"}
               className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium ${
                 view === "calendar" ? "bg-lavender text-brand" : "text-muted hover:text-ink"
               }`}
@@ -266,12 +278,12 @@ function LeaveWorkspace() {
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger">
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger">
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800">
+        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800">
           {notice}
         </p>
       ) : null}
@@ -290,6 +302,7 @@ function LeaveWorkspace() {
               <Button
                 variant="secondary"
                 size="compact"
+                aria-label="Previous month"
                 onClick={() =>
                   setCalMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))
                 }
@@ -299,6 +312,7 @@ function LeaveWorkspace() {
               <Button
                 variant="secondary"
                 size="compact"
+                aria-label="Next month"
                 onClick={() =>
                   setCalMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))
                 }
@@ -468,6 +482,7 @@ function LeaveWorkspace() {
         open={showRequestModal}
         onClose={() => setShowRequestModal(false)}
         title="Request Leave"
+        description="Submitted requests need approval before they are booked."
       >
         <form onSubmit={handleSubmitRequest} className="space-y-3">
           <Field label="Leave type">
@@ -475,8 +490,9 @@ function LeaveWorkspace() {
               required
               value={reqTypeId}
               onChange={(e) => setReqTypeId(e.target.value)}
-              className="focus-ring h-9 w-full rounded-lg border border-line bg-white px-3 text-[13.5px] text-ink"
+              className="h-10 w-full rounded-lg border border-line bg-white px-3 text-[13.5px] text-ink"
             >
+              <option value="">Select a leave type…</option>
               {types.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} ({t.code})
@@ -498,11 +514,17 @@ function LeaveWorkspace() {
                 type="date"
                 required
                 value={reqEnd}
+                min={reqStart || undefined}
                 onChange={(e) => setReqEnd(e.target.value)}
               />
             </Field>
           </div>
-          <Field label="Reason">
+          {dateError ? (
+            <p role="alert" className="text-[12.5px] text-danger">
+              {dateError}
+            </p>
+          ) : null}
+          <Field label="Reason" hint="optional">
             <Input
               value={reqReason}
               onChange={(e) => setReqReason(e.target.value)}
@@ -525,6 +547,7 @@ function LeaveWorkspace() {
           <Field label="Name">
             <Input
               required
+              autoFocus
               value={typeName}
               onChange={(e) => setTypeName(e.target.value)}
               placeholder="e.g. Annual Leave"
@@ -573,11 +596,13 @@ function LeaveWorkspace() {
         open={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
         title="Reject Leave Request"
+        description={rejectTarget ? `Reason for ${rejectTarget.days_requested} day(s)?` : undefined}
       >
         <form onSubmit={confirmReject} className="space-y-3">
           <Field label="Rejection reason">
             <Input
               required
+              autoFocus
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="Provide a reason for the employee"

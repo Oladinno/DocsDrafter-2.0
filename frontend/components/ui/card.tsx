@@ -57,16 +57,28 @@ export function EmptyState({
   title,
   description,
   action,
+  icon,
 }: {
   title: string;
   description: string;
   action?: React.ReactNode;
+  /** Optional small icon shown above the heading. */
+  icon?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-white px-6 py-14 text-center">
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-white px-6 py-14 text-center"
+    >
+      {icon ? (
+        <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-lavender text-brand">
+          {icon}
+        </span>
+      ) : null}
       <h3 className="font-display text-[16px] font-semibold text-ink">{title}</h3>
       <p className="mt-1 max-w-md text-[14px] text-muted">{description}</p>
-      {action ? <div className="mt-4">{action}</div> : null}
+      {action ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
     </div>
   );
 }

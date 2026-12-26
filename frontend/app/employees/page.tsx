@@ -17,6 +17,8 @@ import * as React from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { Department, DocumentSummary, Employee } from "@/lib/types";
 
@@ -29,9 +31,14 @@ type EmployeeDetail = Employee & {
 };
 
 export default function EmployeesPage() {
+  const toast = useToast();
   const [employees, setEmployees] = React.useState<Employee[]>([]);
   const [departments, setDepartments] = React.useState<Department[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [confirmDeleteEmp, setConfirmDeleteEmp] = React.useState<Employee | null>(null);
+  const [confirmDeleteDept, setConfirmDeleteDept] = React.useState<Department | null>(null);
+  const [deletingBusy, setDeletingBusy] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [selectedDept, setSelectedDept] = React.useState<string>("all");
   const [showCreateModal, setShowCreateModal] = React.useState(false);
@@ -80,14 +87,15 @@ export default function EmployeesPage() {
   const loadData = React.useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const [empRes, deptRes] = await Promise.all([
         api.get<{ items: Employee[]; total: number }>("/api/employees"),
         api.get<Department[]>("/api/departments"),
       ]);
       setEmployees(empRes.items || []);
       setDepartments(deptRes || []);
-    } catch (err) {
-      console.error("Failed to load employees:", err);
+    } catch (err: any) {
+      setLoadError(err?.message || "Failed to load employees");
     } finally {
       setLoading(false);
     }
@@ -125,9 +133,10 @@ export default function EmployeesPage() {
       setNewManagerId("");
       setNewHireDate("");
       setNewSalary("");
+      toast.success("Employee added");
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to create employee");
+      toast.error(err.message || "Failed to create employee");
     }
   };
 
@@ -143,7 +152,7 @@ export default function EmployeesPage() {
       setSelectedEmployee(detail);
       setEmployeeDocs(docs || []);
     } catch (err: any) {
-      console.error("Failed to load employee details:", err);
+      toast.error(err?.message || "Failed to load employee details");
     } finally {
       setDetailLoading(false);
     }
@@ -192,26 +201,34 @@ export default function EmployeesPage() {
       if (selectedEmployee?.id === updated.id) {
         setSelectedEmployee(updated);
       }
+      toast.success("Employee updated");
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to update employee");
+      toast.error(err.message || "Failed to update employee");
     } finally {
       setSavingEdit(false);
     }
   };
 
-  const handleDelete = async (emp: Employee) => {
-    if (!confirm(`Delete ${emp.firstName} ${emp.lastName} (${emp.employeeCode})? This cannot be undone.`)) {
-      return;
-    }
+  const handleDelete = (emp: Employee) => {
+    setConfirmDeleteEmp(emp);
+  };
+
+  const confirmEmployeeDeletion = async () => {
+    if (!confirmDeleteEmp) return;
+    setDeletingBusy(true);
     try {
-      await api.delete(`/api/employees/${emp.id}`);
-      if (selectedEmployee?.id === emp.id) {
+      await api.delete(`/api/employees/${confirmDeleteEmp.id}`);
+      if (selectedEmployee?.id === confirmDeleteEmp.id) {
         setSelectedEmployee(null);
       }
+      toast.success(`${confirmDeleteEmp.firstName} ${confirmDeleteEmp.lastName} deleted`);
+      setConfirmDeleteEmp(null);
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to delete employee");
+      toast.error(err.message || "Failed to delete employee");
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -247,22 +264,32 @@ export default function EmployeesPage() {
         });
       }
       resetDeptForm();
+      toast.success("Department saved");
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to save department");
+      toast.error(err.message || "Failed to save department");
     } finally {
       setSavingDept(false);
     }
   };
 
-  const handleDeleteDept = async (dept: Department) => {
-    if (!confirm(`Delete department "${dept.name}" (${dept.code})?`)) return;
+  const handleDeleteDept = (dept: Department) => {
+    setConfirmDeleteDept(dept);
+  };
+
+  const confirmDeptDeletion = async () => {
+    if (!confirmDeleteDept) return;
+    setDeletingBusy(true);
     try {
-      await api.delete(`/api/departments/${dept.id}`);
-      if (editingDept?.id === dept.id) resetDeptForm();
+      await api.delete(`/api/departments/${confirmDeleteDept.id}`);
+      if (editingDept?.id === confirmDeleteDept.id) resetDeptForm();
+      toast.success(`Department "${confirmDeleteDept.name}" deleted`);
+      setConfirmDeleteDept(null);
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to delete department");
+      toast.error(err.message || "Failed to delete department");
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -292,6 +319,17 @@ export default function EmployeesPage() {
       }
     >
       <div className="space-y-6">
+        {loadError ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+          >
+            <span>{loadError}</span>
+            <Button type="button" variant="secondary" size="compact" onClick={() => void loadData()}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {/* Header summary stats */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-line bg-white p-5 shadow-xs">
@@ -1096,6 +1134,34 @@ export default function EmployeesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteEmp)}
+        onClose={() => setConfirmDeleteEmp(null)}
+        onConfirm={confirmEmployeeDeletion}
+        title="Delete employee"
+        description={
+          confirmDeleteEmp
+            ? `Delete ${confirmDeleteEmp.firstName} ${confirmDeleteEmp.lastName} (${confirmDeleteEmp.employeeCode})? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete"
+        busy={deletingBusy}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteDept)}
+        onClose={() => setConfirmDeleteDept(null)}
+        onConfirm={confirmDeptDeletion}
+        title="Delete department"
+        description={
+          confirmDeleteDept
+            ? `Delete department "${confirmDeleteDept.name}" (${confirmDeleteDept.code})?`
+            : ""
+        }
+        confirmLabel="Delete"
+        busy={deletingBusy}
+      />
     </AppShell>
   );
 }

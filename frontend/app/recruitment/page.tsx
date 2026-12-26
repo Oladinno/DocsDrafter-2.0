@@ -23,6 +23,7 @@ import * as React from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { Candidate, JobPosting } from "@/lib/types";
 
@@ -111,6 +112,7 @@ function defaultStartDate(): string {
 
 export default function RecruitmentPage() {
   const router = useRouter();
+  const toast = useToast();
   const [jobs, setJobs] = React.useState<JobPosting[]>([]);
   const [candidates, setCandidates] = React.useState<Candidate[]>([]);
   const [departments, setDepartments] = React.useState<DepartmentOption[]>([]);
@@ -118,6 +120,7 @@ export default function RecruitmentPage() {
   const [notifications, setNotifications] = React.useState<RecruitmentNotification[]>([]);
   const [showNotifs, setShowNotifs] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [selectedJob, setSelectedJob] = React.useState<string>("all");
   const [publishedBanner, setPublishedBanner] = React.useState<string | null>(null);
 
@@ -166,6 +169,7 @@ export default function RecruitmentPage() {
   const loadData = React.useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const [jobsRes, candRes, deptRes, statsRes, notifRes] = await Promise.all([
         api.get<JobPosting[]>("/api/recruitment/jobs"),
         api.get<Candidate[]>("/api/recruitment/candidates"),
@@ -178,8 +182,8 @@ export default function RecruitmentPage() {
       setDepartments(deptRes || []);
       setStats(statsRes);
       setNotifications(notifRes || []);
-    } catch (err) {
-      console.error("Failed to load recruitment data:", err);
+    } catch (err: any) {
+      setLoadError(err?.message || "Failed to load recruitment data");
     } finally {
       setLoading(false);
     }
@@ -198,7 +202,7 @@ export default function RecruitmentPage() {
       const res = await api.get<ApplicationDetail>(`/api/recruitment/applications/${appId}`);
       setDetailApp(res);
     } catch (err: any) {
-      alert(err.message || "Failed to load application details");
+      toast.error(err.message || "Failed to load application details");
     } finally {
       setDetailLoading(false);
     }
@@ -255,7 +259,7 @@ export default function RecruitmentPage() {
       setEditingJob(null);
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to save job posting");
+      toast.error(err.message || "Failed to save job posting");
     }
   };
 
@@ -277,7 +281,7 @@ export default function RecruitmentPage() {
       setCandJobId("");
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to add candidate");
+      toast.error(err.message || "Failed to add candidate");
     }
   };
 
@@ -291,7 +295,7 @@ export default function RecruitmentPage() {
         await openApplicationDetail(appId);
       }
     } catch (err: any) {
-      alert(err.message || "Failed to update candidate stage");
+      toast.error(err.message || "Failed to update candidate stage");
     }
   };
 
@@ -315,7 +319,7 @@ export default function RecruitmentPage() {
       setOfferCandidate(null);
       router.push(`/documents/${doc.id}`);
     } catch (err: any) {
-      alert(err.message || "Failed to generate offer letter");
+      toast.error(err.message || "Failed to generate offer letter");
       setOfferGenerating(false);
     }
   };
@@ -330,7 +334,7 @@ export default function RecruitmentPage() {
       setNewNote("");
       await openApplicationDetail(detailApp.id);
     } catch (err: any) {
-      alert(err.message || "Failed to add note");
+      toast.error(err.message || "Failed to add note");
     }
   };
 
@@ -350,7 +354,7 @@ export default function RecruitmentPage() {
       setIvLink("");
       await openApplicationDetail(detailApp.id);
     } catch (err: any) {
-      alert(err.message || "Failed to schedule interview");
+      toast.error(err.message || "Failed to schedule interview");
     }
   };
 
@@ -367,7 +371,7 @@ export default function RecruitmentPage() {
       setFbComments("");
       await openApplicationDetail(detailApp.id);
     } catch (err: any) {
-      alert(err.message || "Failed to submit feedback");
+      toast.error(err.message || "Failed to submit feedback");
     }
   };
 
@@ -379,7 +383,7 @@ export default function RecruitmentPage() {
       });
       await openApplicationDetail(detailApp.id);
     } catch (err: any) {
-      alert(err.message || "Failed to update offer status");
+      toast.error(err.message || "Failed to update offer status");
     }
   };
 
@@ -400,7 +404,7 @@ export default function RecruitmentPage() {
       await openApplicationDetail(detailApp.id);
       await loadData();
     } catch (err: any) {
-      alert(err.message || "Failed to convert candidate to employee");
+      toast.error(err.message || "Failed to convert candidate to employee");
     }
   };
 
@@ -461,6 +465,17 @@ export default function RecruitmentPage() {
       }
     >
       <div className="space-y-6">
+        {loadError ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+          >
+            <span>{loadError}</span>
+            <Button type="button" variant="secondary" size="compact" onClick={() => void loadData()}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {/* Stats Bar */}
         {stats && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -543,7 +558,7 @@ export default function RecruitmentPage() {
                         setSelectedJob(j.id);
                         await loadData();
                       } catch (err: any) {
-                        alert(err.message || "Failed to publish job");
+                        toast.error(err.message || "Failed to publish job");
                       }
                     }}
                   >
@@ -562,7 +577,7 @@ export default function RecruitmentPage() {
                         setPublishedBanner("Job unpublished from public career portal.");
                         await loadData();
                       } catch (err: any) {
-                        alert(err.message || "Failed to unpublish job");
+                        toast.error(err.message || "Failed to unpublish job");
                       }
                     }}
                   >
@@ -586,7 +601,7 @@ export default function RecruitmentPage() {
                         setSelectedJob(j.id);
                         await loadData();
                       } catch (err: any) {
-                        alert(err.message || "Failed to copy public link");
+                        toast.error(err.message || "Failed to copy public link");
                       }
                     }}
                   >
@@ -627,7 +642,7 @@ export default function RecruitmentPage() {
                       setPublishedBanner(`Published! Public link: ${fullUrl}`);
                       await loadData();
                     } catch (err: any) {
-                      alert(err.message || "Failed to publish job");
+                      toast.error(err.message || "Failed to publish job");
                     }
                   }}
                 >
@@ -644,7 +659,7 @@ export default function RecruitmentPage() {
                       setPublishedBanner("Job unpublished from public career portal.");
                       await loadData();
                     } catch (err: any) {
-                      alert(err.message || "Failed to unpublish job");
+                      toast.error(err.message || "Failed to unpublish job");
                     }
                   }}
                 >

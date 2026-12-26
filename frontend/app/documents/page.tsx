@@ -4,7 +4,7 @@ import { ArrowRight, FileText, Plus, Search, Sparkles, Trash2 } from "lucide-rea
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
-import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
+import { AppShell, RequireAuth } from "@/components/app-shell";
 import { TemplateDialog } from "@/components/template-dialog";
 import { Badge, Card, EmptyState, Spinner } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";

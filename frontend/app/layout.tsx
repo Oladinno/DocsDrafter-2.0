@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Inter } from "next/font/google";
 
 import { AuthProvider } from "@/lib/auth";
 import { ErrorReporter } from "@/components/error-reporter";
+import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
 const inter = Inter({
@@ -55,8 +56,10 @@ export default function RootLayout({
         className={`${inter.variable} ${geist.variable} ${geistMono.variable} antialiased`}
       >
         <AuthProvider>
-          <ErrorReporter />
-          {children}
+          <ToastProvider>
+            <ErrorReporter />
+            {children}
+          </ToastProvider>
         </AuthProvider>
       </body>
     </html>

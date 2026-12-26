@@ -47,6 +47,23 @@ export function AppShell({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [menuPath, setMenuPath] = React.useState(pathname);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("docsdrafter.sidebarCollapsed");
+      if (saved === "true") setSidebarCollapsed(true);
+    } catch {
+      // ignore storage access errors
+    }
+  }, []);
+
+  React.useEffect(() => {
+    try {
+      window.localStorage.setItem("docsdrafter.sidebarCollapsed", String(sidebarCollapsed));
+    } catch {
+      // ignore storage access errors
+    }
+  }, [sidebarCollapsed]);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
   const userMenuRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -444,10 +461,21 @@ export function SearchInput({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         className={cn(
-          "focus-ring h-11 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-[16px] text-ink placeholder:text-subtle shadow-l1 transition-all sm:h-9 sm:w-56 sm:text-[13.5px] sm:focus:w-72",
+          "focus-ring h-11 w-full rounded-lg border border-line bg-white pl-8 text-[16px] text-ink placeholder:text-subtle shadow-l1 transition-all sm:h-9 sm:w-56 sm:text-[13.5px] sm:focus:w-72",
+          value ? "pr-8" : "pr-3",
           className,
         )}
       />
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Clear search"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-subtle transition-colors hover:bg-canvas hover:text-ink"
+        >
+          <X size={14} />
+        </button>
+      ) : null}
     </div>
   );
 }

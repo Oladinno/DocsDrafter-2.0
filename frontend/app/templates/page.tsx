@@ -7,6 +7,8 @@ import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
 import { TemplateDialog } from "@/components/template-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge, EmptyState, Spinner } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import type { Template } from "@/lib/types";
 
@@ -28,7 +30,10 @@ export default function TemplatesPage() {
 }
 
 function Templates() {
+  const toast = useToast();
   const [templates, setTemplates] = React.useState<Template[] | null>(null);
+  const [confirmDelete, setConfirmDelete] = React.useState<Template | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [active, setActive] = React.useState<Template | null>(null);
@@ -111,8 +116,9 @@ function Templates() {
       setNewBody("");
       const updated = await loadTemplates(query);
       setTemplates(updated);
+      toast.success("Template created");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to create template");
+      toast.error(err instanceof Error ? err.message : "Failed to create template");
     } finally {
       setCreating(false);
     }
@@ -123,20 +129,30 @@ function Templates() {
       await apiPost<Template>(`/api/templates/${template.id}/duplicate`);
       const updated = await loadTemplates(query);
       setTemplates(updated);
+      toast.success("Template duplicated");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to duplicate template");
+      toast.error(err instanceof Error ? err.message : "Failed to duplicate template");
     }
   }
 
-  async function handleDeleteTemplate(template: Template) {
+  function handleDeleteTemplate(template: Template) {
     if (template.isBuiltin) return;
-    if (!confirm(`Delete template "${template.name}"?`)) return;
+    setConfirmDelete(template);
+  }
+
+  async function confirmDeleteTemplate() {
+    if (!confirmDelete) return;
+    setDeleting(true);
     try {
-      await apiDelete(`/api/templates/${template.id}`);
+      await apiDelete(`/api/templates/${confirmDelete.id}`);
       const updated = await loadTemplates(query);
       setTemplates(updated);
+      toast.success(`Template "${confirmDelete.name}" deleted`);
+      setConfirmDelete(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete template");
+      toast.error(err instanceof Error ? err.message : "Failed to delete template");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -467,6 +483,16 @@ function Templates() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={confirmDeleteTemplate}
+        title="Delete template"
+        description={confirmDelete ? `Delete template "${confirmDelete.name}"?` : ""}
+        confirmLabel="Delete"
+        busy={deleting}
+      />
     </AppShell>
   );
 }

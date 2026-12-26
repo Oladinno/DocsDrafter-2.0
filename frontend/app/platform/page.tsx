@@ -6,6 +6,7 @@ import * as React from "react";
 
 import { AppShell, RequireAuth } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
@@ -50,18 +51,35 @@ function Companies() {
     }
   }
 
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
+
   async function act(id: string, action: "approve" | "suspend" | "delete") {
     setError(null);
+    if (action === "delete") {
+      setConfirmDeleteId(id);
+      return;
+    }
     try {
-      if (action === "delete") {
-        if (!window.confirm("Delete this company and its workspace data?")) return;
-        await apiDelete(`/api/platform/companies/${id}`);
-      } else {
-        await apiPost(`/api/platform/companies/${id}/${action}`);
-      }
+      await apiPost(`/api/platform/companies/${id}/${action}`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed");
+    }
+  }
+
+  async function confirmDeleteCompany() {
+    if (!confirmDeleteId) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await apiDelete(`/api/platform/companies/${confirmDeleteId}`);
+      setConfirmDeleteId(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -145,6 +163,15 @@ function Companies() {
           <p className="px-4 py-6 text-[13px] text-muted">No companies yet.</p>
         ) : null}
       </Card>
+      <ConfirmDialog
+        open={Boolean(confirmDeleteId)}
+        onClose={() => setConfirmDeleteId(null)}
+        onConfirm={confirmDeleteCompany}
+        title="Delete company"
+        description="Delete this company and its workspace data? This cannot be undone."
+        confirmLabel="Delete"
+        busy={deleting}
+      />
     </AppShell>
   );
 }

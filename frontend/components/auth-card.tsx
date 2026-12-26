@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Sparkles } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -26,9 +26,33 @@ export function AuthCard({
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
 
+  // Password-reset flow
+  const [resetOpen, setResetOpen] = React.useState(false);
+  const [resetSent, setResetSent] = React.useState(false);
+  const [resetBusy, setResetBusy] = React.useState(false);
+
+  const emailRef = React.useRef<HTMLInputElement | null>(null);
+  const passwordRef = React.useRef<HTMLInputElement | null>(null);
+
   React.useEffect(() => {
     if (!loading && user) router.replace(homePath(user));
   }, [loading, user, router]);
+
+  React.useEffect(() => {
+    if (!resetOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setResetOpen(false);
+        setResetSent(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const frame = window.requestAnimationFrame(() => emailRef.current?.focus());
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [resetOpen]);
 
   const isLogin = mode === "login";
 
@@ -47,8 +71,32 @@ export function AuthCard({
       router.replace(homePath(next));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
-    } finally {
       setBusy(false);
+    }
+  }
+
+  async function submitReset() {
+    if (!email.trim()) {
+      setError("Enter the email address for your account first.");
+      return;
+    }
+    setResetBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(body.detail || "Could not submit the reset request");
+      }
+      setResetSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not submit password reset request.");
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -72,6 +120,7 @@ export function AuthCard({
         <form
           onSubmit={onSubmit}
           className="rounded-xl border border-line bg-white p-5 shadow-l1"
+          aria-busy={busy}
         >
           <div className="space-y-4">
             {!isLogin ? (
@@ -101,12 +150,14 @@ export function AuthCard({
 
             <Field label="Email">
               <Input
+                ref={emailRef}
                 type="email"
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@company.com"
                 autoComplete="email"
+                aria-invalid={Boolean(error)}
               />
             </Field>
 
@@ -116,6 +167,7 @@ export function AuthCard({
             >
               <div className="relative">
                 <Input
+                  ref={passwordRef}
                   type={showPassword ? "text" : "password"}
                   required
                   minLength={isLogin ? 1 : 8}
@@ -168,8 +220,12 @@ export function AuthCard({
           </div>
 
           {error ? (
-            <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger">
-              {error}
+            <p
+              role="alert"
+              className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger"
+            >
+              <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
             </p>
           ) : null}
 
@@ -180,34 +236,33 @@ export function AuthCard({
             size="lg"
             disabled={busy}
           >
-            {busy ? "Please wait…" : isLogin ? "Sign in" : "Register company"}
+            {busy ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                Please wait…
+              </>
+            ) : isLogin ? (
+              "Sign in"
+            ) : (
+              "Register company"
+            )}
           </Button>
 
-          {isLogin && (
+          {isLogin ? (
             <div className="mt-3 text-center">
               <button
                 type="button"
-                onClick={async () => {
-                  const target = window.prompt("Enter your account email for password reset:");
-                  if (!target?.trim()) return;
-                  try {
-                    const res = await fetch("/api/auth/forgot-password", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ email: target.trim() }),
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    alert(data.message || "If an account exists, reset instructions have been sent.");
-                  } catch {
-                    alert("Could not submit password reset request.");
-                  }
+                onClick={() => {
+                  setResetOpen(true);
+                  setResetSent(false);
+                  setError(null);
                 }}
                 className="text-[12.5px] font-medium text-brand hover:underline"
               >
                 Forgot password?
               </button>
             </div>
-          )}
+          ) : null}
 
           <p className="mt-4 text-center text-[13px] text-muted">
             {isLogin ? "No account yet?" : "Already have an account?"}{" "}
@@ -219,6 +274,93 @@ export function AuthCard({
             </Link>
           </p>
         </form>
+
+        {/* Password reset */}
+        {resetOpen ? (
+          <div
+            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/25 px-4 py-10"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setResetOpen(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Reset password"
+          >
+            <div className="w-full max-w-sm animate-in rounded-xl border border-line bg-white p-5 shadow-l3">
+              <div className="flex items-start justify-between">
+                <h2 className="font-display text-[16px] font-semibold text-ink">
+                  Reset your password
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setResetOpen(false)}
+                  aria-label="Close"
+                  className="flex h-11 w-11 items-center justify-center rounded-md text-subtle hover:bg-canvas hover:text-ink sm:h-8 sm:w-8"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="mt-1 text-[13px] text-muted">
+                Enter your account email and we will send a reset link. If an account
+                exists, instructions arrive shortly.
+              </p>
+              {resetSent ? (
+                <p
+                  role="status"
+                  className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800"
+                >
+                  If that email has an account, reset instructions are on the way.
+                  Check your inbox (and spam folder).
+                </p>
+              ) : (
+                <form
+                  className="mt-4 space-y-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitReset();
+                  }}
+                >
+                  <Field label="Account email">
+                    <Input
+                      ref={emailRef}
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="you@company.com"
+                      autoComplete="email"
+                    />
+                  </Field>
+                  {error ? (
+                    <p role="alert" className="text-[12.5px] text-danger">
+                      {error}
+                    </p>
+                  ) : null}
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setResetOpen(false)}
+                      disabled={resetBusy}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={resetBusy}>
+                      {resetBusy ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          Sending…
+                        </>
+                      ) : (
+                        "Send reset link"
+                      )}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

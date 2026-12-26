@@ -8,6 +8,7 @@ import {
   FolderPlus,
   History,
   KeyRound,
+  FileText,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -22,6 +23,7 @@ import { AppShell, RequireAuth } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 
@@ -47,6 +49,45 @@ interface FileItem {
   category_id: string | null;
   is_deleted?: boolean;
   created_at: string;
+}
+
+interface VersionItem {
+  id: string;
+  version_number: number;
+  original_filename: string;
+  file_size: number;
+  created_at: string;
+}
+
+const iconButtonClass =
+  "inline-flex h-8 w-8 items-center justify-center rounded-md border border-line text-xs text-ink transition-colors hover:bg-canvas disabled:opacity-40";
+
+function IconButton({
+  label,
+  onClick,
+  icon,
+  variant = "default",
+}: {
+  label: string;
+  onClick: () => void;
+  icon: React.ReactNode;
+  variant?: "default" | "danger";
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`${iconButtonClass} ${
+        variant === "danger"
+          ? "text-rose-600 hover:bg-rose-50"
+          : "hover:bg-canvas"
+      }`}
+    >
+      {icon}
+    </button>
+  );
 }
 
 export default function RepositoryPage() {
@@ -77,9 +118,7 @@ function RepositoryView() {
   const [renameFileValue, setRenameFileValue] = React.useState("");
   const [previewFile, setPreviewFile] = React.useState<FileItem | null>(null);
   const [versionsFile, setVersionsFile] = React.useState<FileItem | null>(null);
-  const [versions, setVersions] = React.useState<
-    Array<{ id: string; version_number: number; original_filename: string; file_size: number; created_at: string }>
-  >([]);
+  const [versions, setVersions] = React.useState<VersionItem[]>([]);
   const [versionsLoading, setVersionsLoading] = React.useState(false);
   const [shareModalUrl, setShareModalUrl] = React.useState<string | null>(null);
   const [copiedShare, setCopiedShare] = React.useState(false);
@@ -94,9 +133,9 @@ function RepositoryView() {
   const [permFile, setPermFile] = React.useState<FileItem | null>(null);
   const [permRole, setPermRole] = React.useState("employee");
   const [permCanView, setPermCanView] = React.useState(true);
-
-  const replaceInputRef = React.useRef<HTMLInputElement | null>(null);
-  const [replacingFileId, setReplacingFileId] = React.useState<string | null>(null);
+  const [replaceTarget, setReplaceTarget] = React.useState<FileItem | null>(null);
+  const [replaceFile, setReplaceFile] = React.useState<File | null>(null);
+  const [replacing, setReplacing] = React.useState(false);
 
   const loadData = React.useCallback(async () => {
     try {
@@ -109,7 +148,9 @@ function RepositoryView() {
       const [cats, flds, fls] = await Promise.all([
         api.get<CategoryItem[]>("/api/repository/categories").catch(() => []),
         api.get<FolderItem[]>("/api/repository/folders").catch(() => []),
-        api.get<{ items?: FileItem[] } | FileItem[]>(`/api/repository/files?${params.toString()}`).catch(() => []),
+        api
+          .get<{ items?: FileItem[] } | FileItem[]>(`/api/repository/files?${params.toString()}`)
+          .catch(() => []),
       ]);
       setCategories(Array.isArray(cats) ? cats : []);
       setFolders(Array.isArray(flds) ? flds : []);
@@ -145,12 +186,18 @@ function RepositoryView() {
 
   const confirmRenameFolder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renameFolderTarget || !renameFolderValue.trim() || renameFolderValue.trim() === renameFolderTarget.name) {
+    if (
+      !renameFolderTarget ||
+      !renameFolderValue.trim() ||
+      renameFolderValue.trim() === renameFolderTarget.name
+    ) {
       setRenameFolderTarget(null);
       return;
     }
     try {
-      await api.patch(`/api/repository/folders/${renameFolderTarget.id}`, { name: renameFolderValue.trim() });
+      await api.patch(`/api/repository/folders/${renameFolderTarget.id}`, {
+        name: renameFolderValue.trim(),
+      });
       setBanner({ type: "ok", text: "Folder renamed." });
       setRenameFolderTarget(null);
       await loadData();
@@ -234,12 +281,18 @@ function RepositoryView() {
 
   const confirmRenameFile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renameFileTarget || !renameFileValue.trim() || renameFileValue.trim() === renameFileTarget.title) {
+    if (
+      !renameFileTarget ||
+      !renameFileValue.trim() ||
+      renameFileValue.trim() === renameFileTarget.title
+    ) {
       setRenameFileTarget(null);
       return;
     }
     try {
-      await api.patch(`/api/repository/files/${renameFileTarget.id}`, { title: renameFileValue.trim() });
+      await api.patch(`/api/repository/files/${renameFileTarget.id}`, {
+        title: renameFileValue.trim(),
+      });
       setBanner({ type: "ok", text: "File renamed." });
       setRenameFileTarget(null);
       await loadData();
@@ -272,7 +325,7 @@ function RepositoryView() {
     try {
       const res = await api.post<{ share_url?: string; token?: string }>(
         `/api/repository/files/${f.id}/share`,
-        {}
+        {},
       );
       const url = res.share_url
         ? `${window.location.origin}${res.share_url}`
@@ -293,9 +346,7 @@ function RepositoryView() {
     setVersionsFile(f);
     setVersionsLoading(true);
     try {
-      const list = await api.get<
-        Array<{ id: string; version_number: number; original_filename: string; file_size: number; created_at: string }>
-      >(`/api/repository/files/${f.id}/versions`);
+      const list = await api.get<VersionItem[]>(`/api/repository/files/${f.id}/versions`);
       setVersions(Array.isArray(list) ? list : []);
     } catch {
       setVersions([]);
@@ -316,15 +367,15 @@ function RepositoryView() {
     }
   };
 
-  const handleReplaceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !replacingFileId) return;
+  const handleConfirmReplace = async () => {
+    if (!replaceTarget || !replaceFile) return;
     try {
+      setReplacing(true);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", replaceFile);
       const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
       const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
-      const res = await fetch(`/api/repository/files/${replacingFileId}/replace`, {
+      const res = await fetch(`/api/repository/files/${replaceTarget.id}/replace`, {
         method: "POST",
         body: fd,
         credentials: "include",
@@ -335,12 +386,13 @@ function RepositoryView() {
         throw new Error(errBody.detail || "Replace failed");
       }
       setBanner({ type: "ok", text: "File version replaced." });
+      setReplaceTarget(null);
+      setReplaceFile(null);
       await loadData();
     } catch (err: any) {
       setBanner({ type: "error", text: err.message || "Failed to replace file" });
     } finally {
-      setReplacingFileId(null);
-      e.target.value = "";
+      setReplacing(false);
     }
   };
 
@@ -361,17 +413,24 @@ function RepositoryView() {
     }
   };
 
-  const visibleFiles = showTrash ? files.filter((f) => f.is_deleted) : files.filter((f) => !f.is_deleted);
+  const visibleFiles = showTrash
+    ? files.filter((f) => f.is_deleted)
+    : files.filter((f) => !f.is_deleted);
+
+  const emptyTitle = showTrash
+    ? "Trash is empty"
+    : selectedFolder !== "all" || selectedCategory !== "all"
+      ? "No files in this view"
+      : "No files uploaded yet";
+
+  const emptyDescription = showTrash
+    ? "Deleted files are kept here for 30 days. Restore anything you need."
+    : selectedFolder !== "all" || selectedCategory !== "all"
+      ? "Try a different folder or category, or upload a new file."
+      : "Upload a document to start organizing company files by folder and category.";
 
   return (
     <AppShell>
-      <input
-        ref={replaceInputRef}
-        type="file"
-        className="hidden"
-        onChange={handleReplaceFile}
-      />
-
       <div className="space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -381,10 +440,20 @@ function RepositoryView() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="compact" onClick={() => setShowCategoryModal(true)} className="gap-1.5">
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => setShowCategoryModal(true)}
+              className="gap-1.5"
+            >
               <Plus size={14} /> Category
             </Button>
-            <Button variant="secondary" size="compact" onClick={() => setShowFolderModal(true)} className="gap-1.5">
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => setShowFolderModal(true)}
+              className="gap-1.5"
+            >
               <FolderPlus size={14} /> New Folder
             </Button>
             <Button onClick={() => setShowUploadModal(true)} className="gap-1.5">
@@ -393,8 +462,9 @@ function RepositoryView() {
           </div>
         </div>
 
-        {banner && (
+        {banner ? (
           <div
+            role="status"
             className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs ${
               banner.type === "error"
                 ? "border-rose-200 bg-rose-50 text-rose-800"
@@ -402,15 +472,23 @@ function RepositoryView() {
             }`}
           >
             <span>{banner.text}</span>
-            <button type="button" onClick={() => setBanner(null)} className="font-medium underline">
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              className="font-medium underline"
+            >
               Dismiss
             </button>
           </div>
-        )}
+        ) : null}
 
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="repo-folder-filter">
+            Filter by folder
+          </label>
           <select
+            id="repo-folder-filter"
             value={selectedFolder}
             onChange={(e) => setSelectedFolder(e.target.value)}
             className="h-10 rounded-lg border border-line bg-white px-3 text-sm text-ink"
@@ -423,7 +501,11 @@ function RepositoryView() {
             ))}
           </select>
 
+          <label className="sr-only" htmlFor="repo-category-filter">
+            Filter by category
+          </label>
           <select
+            id="repo-category-filter"
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="h-10 rounded-lg border border-line bg-white px-3 text-sm text-ink"
@@ -448,7 +530,7 @@ function RepositoryView() {
         </div>
 
         {/* Folders Strip */}
-        {folders.length > 0 && !showTrash && (
+        {folders.length > 0 && !showTrash ? (
           <div className="flex flex-wrap gap-2">
             {folders.map((fld) => (
               <div
@@ -461,6 +543,7 @@ function RepositoryView() {
               >
                 <button
                   type="button"
+                  aria-pressed={selectedFolder === fld.id}
                   onClick={() => setSelectedFolder(selectedFolder === fld.id ? "all" : fld.id)}
                   className="inline-flex items-center gap-1.5 font-medium"
                 >
@@ -468,6 +551,7 @@ function RepositoryView() {
                 </button>
                 <button
                   type="button"
+                  aria-label={`Rename folder ${fld.name}`}
                   title="Rename folder"
                   onClick={() => handleRenameFolder(fld)}
                   className="text-muted hover:text-ink"
@@ -476,6 +560,7 @@ function RepositoryView() {
                 </button>
                 <button
                   type="button"
+                  aria-label={`Delete folder ${fld.name}`}
                   title="Delete folder"
                   onClick={() => handleDeleteFolder(fld)}
                   className="text-muted hover:text-rose-600"
@@ -485,10 +570,10 @@ function RepositoryView() {
               </div>
             ))}
           </div>
-        )}
+        ) : null}
 
-        {/* Files Table with horizontal scroll on mobile */}
-        <div className="overflow-x-auto rounded-xl border border-line bg-white shadow-xs">
+        {/* Files Table */}
+        <div className="overflow-x-auto rounded-xl border border-line bg-white shadow-l1">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="border-b border-line bg-canvas/50 text-xs font-semibold uppercase tracking-wider text-muted">
               <tr>
@@ -502,13 +587,24 @@ function RepositoryView() {
               {loading ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-muted">
-                    Loading files...
+                    Loading files…
                   </td>
                 </tr>
               ) : visibleFiles.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-muted">
-                    {showTrash ? "Trash is empty." : "No files found."}
+                  <td colSpan={4} className="p-6">
+                    <EmptyState
+                      title={emptyTitle}
+                      description={emptyDescription}
+                      icon={<FileText size={18} />}
+                      action={
+                        !showTrash ? (
+                          <Button onClick={() => setShowUploadModal(true)}>
+                            <Upload size={14} /> Upload a file
+                          </Button>
+                        ) : undefined
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -520,7 +616,7 @@ function RepositoryView() {
                       {(f.size_bytes / 1024).toFixed(1)} KB
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1.5">
                         {showTrash ? (
                           <Button
                             type="button"
@@ -535,70 +631,55 @@ function RepositoryView() {
                           <>
                             <a
                               href={`/api/repository/files/${f.id}/download`}
-                              className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
+                              className={`${iconButtonClass} !w-auto !px-2 text-xs`}
+                              aria-label={`Download ${f.title}`}
                               title="Download"
                             >
                               <Download size={12} />
                             </a>
-                            <button
-                              type="button"
+                            <IconButton
+                              label={`Rename ${f.title}`}
                               onClick={() => handleRenameFile(f)}
-                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
-                              title="Rename"
-                            >
-                              <Edit3 size={12} />
-                            </button>
-                            <button
-                              type="button"
+                              icon={<Edit3 size={12} />}
+                            />
+                            <IconButton
+                              label={`Replace ${f.title}`}
                               onClick={() => {
-                                setReplacingFileId(f.id);
-                                replaceInputRef.current?.click();
+                                setReplaceTarget(f);
+                                setReplaceFile(null);
                               }}
-                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
-                              title="Replace file"
-                            >
-                              <RefreshCw size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPermFile(f)}
-                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
-                              title="Permissions"
-                            >
-                              <KeyRound size={12} />
-                            </button>
-                            <button
-                              type="button"
+                              icon={<RefreshCw size={12} />}
+                            />
+                            <IconButton
+                              label={`Permissions for ${f.title}`}
+                              onClick={() => {
+                                setPermRole("employee");
+                                setPermCanView(true);
+                                setPermFile(f);
+                              }}
+                              icon={<KeyRound size={12} />}
+                            />
+                            <IconButton
+                              label={`Preview ${f.title}`}
                               onClick={() => setPreviewFile(f)}
-                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
-                              title="Preview"
-                            >
-                              <Eye size={12} />
-                            </button>
-                            <button
-                              type="button"
+                              icon={<Eye size={12} />}
+                            />
+                            <IconButton
+                              label={`Version history for ${f.title}`}
                               onClick={() => void openVersions(f)}
-                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
-                              title="Version history"
-                            >
-                              <History size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleShareFile(f)}
-                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-ink hover:bg-canvas"
-                              title="Share link"
-                            >
-                              <Share2 size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteFile(f)}
-                              className="inline-flex h-8 items-center rounded-md border border-line px-2 text-xs text-rose-600 hover:bg-rose-50"
-                              title="Move to trash"
-                            >
-                              <Trash2 size={12} />
-                            </button>
+                              icon={<History size={12} />}
+                            />
+                            <IconButton
+                              label={`Share ${f.title}`}
+                              onClick={() => void handleShareFile(f)}
+                              icon={<Share2 size={12} />}
+                            />
+                            <IconButton
+                              label={`Move ${f.title} to trash`}
+                              onClick={() => void handleDeleteFile(f)}
+                              icon={<Trash2 size={12} />}
+                              variant="danger"
+                            />
                           </>
                         )}
                       </div>
@@ -612,141 +693,147 @@ function RepositoryView() {
       </div>
 
       {/* Upload Modal */}
-      {showUploadModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
-          <div className="flex min-h-full items-center justify-center">
-            <div className="my-6 max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-white p-6 shadow-xl">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-ink">Upload File</h2>
-                <button type="button" onClick={() => setShowUploadModal(false)} className="text-muted">
-                  <X size={18} />
-                </button>
-              </div>
-              <form onSubmit={handleUpload} className="mt-4 space-y-4">
-                <div>
-                  <label className="text-xs font-medium text-ink">Title</label>
-                  <input
-                    value={uploadTitle}
-                    onChange={(e) => setUploadTitle(e.target.value)}
-                    placeholder="Employee Handbook"
-                    className="mt-1 h-10 w-full rounded-lg border border-line px-3 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-ink">File</label>
-                  <input
-                    required
-                    type="file"
-                    onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                    className="mt-1 block w-full text-sm text-muted"
-                  />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="secondary" onClick={() => setShowUploadModal(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={uploading}>
-                    {uploading ? "Uploading..." : "Upload"}
-                  </Button>
-                </div>
-              </form>
-            </div>
+      <Dialog
+        open={showUploadModal}
+        onClose={() => {
+          setShowUploadModal(false);
+          setUploadFile(null);
+          setUploadTitle("");
+        }}
+        title="Upload File"
+      >
+        <form onSubmit={handleUpload} className="space-y-3">
+          <Field label="Title" hint="optional">
+            <Input
+              value={uploadTitle}
+              onChange={(e) => setUploadTitle(e.target.value)}
+              placeholder="Employee Handbook"
+            />
+          </Field>
+          <Field label="File">
+            <input
+              required
+              type="file"
+              onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+              className="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-lavender file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-brand"
+            />
+          </Field>
+          {uploadFile ? (
+            <p className="text-[12.5px] text-muted">
+              {uploadFile.name} · {Math.max(1, Math.round(uploadFile.size / 1024))} KB
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setShowUploadModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={uploading}>
+              {uploading ? "Uploading…" : "Upload"}
+            </Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Dialog>
 
       {/* Create Folder Modal */}
-      {showFolderModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
-          <div className="flex min-h-full items-center justify-center">
-            <div className="my-6 max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-line bg-white p-6 shadow-xl">
-              <h2 className="text-lg font-semibold text-ink">New Folder</h2>
-              <form onSubmit={handleCreateFolder} className="mt-4 space-y-4">
-                <input
-                  required
-                  value={folderName}
-                  onChange={(e) => setFolderName(e.target.value)}
-                  placeholder="Folder name"
-                  className="h-10 w-full rounded-lg border border-line px-3 text-sm"
-                />
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="secondary" onClick={() => setShowFolderModal(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit">Create</Button>
-                </div>
-              </form>
-            </div>
+      <Dialog
+        open={showFolderModal}
+        onClose={() => setShowFolderModal(false)}
+        title="New Folder"
+      >
+        <form onSubmit={handleCreateFolder} className="space-y-3">
+          <Field label="Folder name">
+            <Input
+              required
+              autoFocus
+              value={folderName}
+              onChange={(e) => setFolderName(e.target.value)}
+              placeholder="Folder name"
+            />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setShowFolderModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Create</Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Dialog>
 
       {/* Create Category Modal */}
-      {showCategoryModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
-          <div className="flex min-h-full items-center justify-center">
-            <div className="my-6 max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-line bg-white p-6 shadow-xl">
-              <h2 className="text-lg font-semibold text-ink">New Category</h2>
-              <form onSubmit={handleCreateCategory} className="mt-4 space-y-4">
-                <input
-                  required
-                  value={categoryName}
-                  onChange={(e) => setCategoryName(e.target.value)}
-                  placeholder="Category name (e.g. Policies)"
-                  className="h-10 w-full rounded-lg border border-line px-3 text-sm"
-                />
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="secondary" onClick={() => setShowCategoryModal(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit">Create</Button>
-                </div>
-              </form>
-            </div>
+      <Dialog
+        open={showCategoryModal}
+        onClose={() => setShowCategoryModal(false)}
+        title="New Category"
+      >
+        <form onSubmit={handleCreateCategory} className="space-y-3">
+          <Field label="Category name">
+            <Input
+              required
+              autoFocus
+              value={categoryName}
+              onChange={(e) => setCategoryName(e.target.value)}
+              placeholder="Category name (e.g. Policies)"
+            />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setShowCategoryModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit">Create</Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Dialog>
 
       {/* Permissions Modal */}
-      {permFile && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs p-4 sm:p-6">
-          <div className="flex min-h-full items-center justify-center">
-            <div className="my-6 max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-line bg-white p-6 shadow-xl">
-              <h2 className="text-lg font-semibold text-ink">File Permissions</h2>
-              <p className="mt-1 text-xs text-muted">{permFile.title}</p>
-              <form onSubmit={handleSavePermissions} className="mt-4 space-y-4">
-                <div>
-                  <label className="text-xs font-medium text-ink">Role</label>
-                  <select
-                    value={permRole}
-                    onChange={(e) => setPermRole(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 text-sm"
-                  >
-                    <option value="employee">Employee</option>
-                    <option value="manager">Manager</option>
-                    <option value="hr_admin">HR Admin</option>
-                    <option value="company_admin">Company Admin</option>
-                  </select>
-                </div>
-                <label className="flex items-center gap-2 text-sm text-ink">
-                  <input
-                    type="checkbox"
-                    checked={permCanView}
-                    onChange={(e) => setPermCanView(e.target.checked)}
-                  />
-                  Can view & download
-                </label>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="secondary" onClick={() => setPermFile(null)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit">Save</Button>
-                </div>
-              </form>
-            </div>
+      <Dialog
+        open={Boolean(permFile)}
+        onClose={() => setPermFile(null)}
+        title="File Permissions"
+        description={permFile ? permFile.title : undefined}
+      >
+        <form onSubmit={handleSavePermissions} className="space-y-3">
+          <Field label="Role">
+            <select
+              value={permRole}
+              onChange={(e) => setPermRole(e.target.value)}
+              className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink"
+            >
+              <option value="employee">Employee</option>
+              <option value="manager">Manager</option>
+              <option value="hr_admin">HR Admin</option>
+              <option value="company_admin">Company Admin</option>
+            </select>
+          </Field>
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={permCanView}
+              onChange={(e) => setPermCanView(e.target.checked)}
+              className="h-4 w-4 rounded border-line text-brand focus:ring-brand/30"
+            />
+            Can view &amp; download
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setPermFile(null)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save</Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Dialog>
+
       <Dialog
         open={Boolean(renameFolderTarget)}
         onClose={() => setRenameFolderTarget(null)}
@@ -756,12 +843,17 @@ function RepositoryView() {
           <Field label="Folder name">
             <Input
               required
+              autoFocus
               value={renameFolderValue}
               onChange={(e) => setRenameFolderValue(e.target.value)}
             />
           </Field>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setRenameFolderTarget(null)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setRenameFolderTarget(null)}
+            >
               Cancel
             </Button>
             <Button type="submit">Save</Button>
@@ -778,12 +870,17 @@ function RepositoryView() {
           <Field label="File title">
             <Input
               required
+              autoFocus
               value={renameFileValue}
               onChange={(e) => setRenameFileValue(e.target.value)}
             />
           </Field>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setRenameFileTarget(null)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setRenameFileTarget(null)}
+            >
               Cancel
             </Button>
             <Button type="submit">Save</Button>
@@ -796,7 +893,7 @@ function RepositoryView() {
         onClose={() => setDeleteFolderTarget(null)}
         onConfirm={confirmDeleteFolder}
         title="Delete folder"
-        description={`Delete folder "${deleteFolderTarget?.name ?? ""}"?`}
+        description={`Delete folder "${deleteFolderTarget?.name ?? ""}"? Files inside are not deleted but will need a new folder.`}
         confirmLabel="Delete"
       />
 
@@ -823,8 +920,8 @@ function RepositoryView() {
               />
             ) : (
               <p className="rounded-lg border border-line bg-canvas p-4 text-sm text-muted">
-                Inline preview is not supported for {previewFile.mime_type}. Use Download to open
-                this file.
+                Inline preview is not supported for {previewFile.mime_type}. Use Download to
+                open this file.
               </p>
             )}
             <div className="flex justify-end gap-2">
@@ -861,13 +958,68 @@ function RepositoryView() {
                     {new Date(v.created_at).toLocaleString()}
                   </div>
                 </div>
-                <Button size="compact" variant="secondary" onClick={() => void handleRestoreVersion(v.id)}>
+                <Button
+                  size="compact"
+                  variant="secondary"
+                  onClick={() => void handleRestoreVersion(v.id)}
+                >
                   Restore
                 </Button>
               </div>
             ))}
           </div>
         )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(replaceTarget)}
+        onClose={() => {
+          setReplaceTarget(null);
+          setReplaceFile(null);
+        }}
+        title="Replace file"
+        description={
+          replaceTarget
+            ? `New version of “${replaceTarget.title}”. The current version stays in the history.`
+            : undefined
+        }
+      >
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleConfirmReplace();
+          }}
+        >
+          <Field label="Replacement file">
+            <input
+              type="file"
+              onChange={(e) => setReplaceFile(e.target.files?.[0] || null)}
+              className="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-lavender file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-brand"
+            />
+          </Field>
+          {replaceFile ? (
+            <p className="text-[12.5px] text-muted">
+              {replaceFile.name} · {Math.max(1, Math.round(replaceFile.size / 1024))} KB
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setReplaceTarget(null);
+                setReplaceFile(null);
+              }}
+              disabled={replacing}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={replacing || !replaceFile}>
+              {replacing ? "Replacing…" : "Replace"}
+            </Button>
+          </div>
+        </form>
       </Dialog>
 
       <Dialog

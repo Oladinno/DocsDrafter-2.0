@@ -197,8 +197,8 @@ export function DocumentEditor({
 
   return (
     <div className="relative">
-      {/* Sticky format bar */}
-      <div className="sticky top-14 z-20 -mx-1 mb-3 flex flex-wrap items-center gap-0.5 rounded-lg border border-line bg-white/95 px-1.5 py-1 shadow-l1 backdrop-blur">
+      {/* Sticky format bar: offset below the 56px AppShell header on desktop, flush at the top on phones. */}
+      <div className="sticky top-14 z-20 max-sm:top-0 sm:top-14 -mx-1 mb-3 flex items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-white/95 px-1.5 py-1 shadow-l1 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Tool
           label="Normal text"
           onClick={() => editor.chain().focus().setParagraph().run()}
@@ -331,7 +331,7 @@ export function DocumentEditor({
             <Heading2 size={14} />
           </Tool>
           <Divider />
-          <span className="text-[11.5px] text-subtle">selection ready</span>
+          <span className="hidden text-[11.5px] text-subtle sm:inline">selection ready</span>
         </div>
       ) : null}
     </div>
