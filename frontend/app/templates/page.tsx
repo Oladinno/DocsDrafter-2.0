@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Eye, LayoutTemplate, Plus, Trash2, X } from "lucide-react";
+import { Copy, Eye, LayoutTemplate, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import * as React from "react";
 
 import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
@@ -30,6 +30,7 @@ export default function TemplatesPage() {
 function Templates() {
   const [templates, setTemplates] = React.useState<Template[] | null>(null);
   const [query, setQuery] = React.useState("");
+  const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [active, setActive] = React.useState<Template | null>(null);
   const [showCreate, setShowCreate] = React.useState(false);
   const [newName, setNewName] = React.useState("");
@@ -163,152 +164,190 @@ function Templates() {
     }
   }
 
-  const categories = React.useMemo(() => {
+  const categoryNames = React.useMemo(() => {
     if (!templates) return [];
-    const map = new Map<string, Template[]>();
-    for (const template of templates) {
-      const list = map.get(template.category) ?? [];
-      list.push(template);
-      map.set(template.category, list);
-    }
-    return Array.from(map.entries());
+    return Array.from(new Set(templates.map((t) => t.category).filter(Boolean)));
   }, [templates]);
+
+  const filteredTemplates = React.useMemo(() => {
+    if (!templates) return null;
+    if (selectedCategory === "all") return templates;
+    return templates.filter((t) => t.category === selectedCategory);
+  }, [templates, selectedCategory]);
 
   return (
     <AppShell
-      search={
-        <SearchInput value={query} onChange={setQuery} placeholder="Search templates…" />
-      }
       actions={
-        <Button onClick={() => setShowCreate(true)} className="gap-1.5">
-          <Plus size={15} /> New Template
+        <Button variant="primary" onClick={() => setShowCreate(true)} className="gap-1.5">
+          <Plus size={15} />
+          <span className="hidden sm:inline">Create Template</span>
         </Button>
       }
     >
-      <div className="mb-5">
-        <h1 className="font-display text-[28px] font-semibold leading-9 tracking-tight text-ink">
-          Templates
-        </h1>
-        <p className="mt-1 text-[14.5px] text-muted">
-          Start from a structured layout, fill in the details, then refine with AI.
-        </p>
-      </div>
+      <div className="flex flex-col gap-6">
+        {/* Page Title & Primary CTA */}
+        <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="font-display text-[24px] font-semibold tracking-tight text-ink">
+              Template Gallery
+            </h1>
+            <p className="mt-1 text-[14px] text-muted">
+              Pre-approved HR, legal, and onboarding templates with smart AI variable mapping.
+            </p>
+          </div>
+          <Button variant="primary" onClick={() => setShowCreate(true)} className="shrink-0 gap-1.5">
+            <Plus size={15} /> Create Template
+          </Button>
+        </section>
 
-      {templates === null ? (
-        <div className="flex justify-center py-16">
-          <Spinner />
-        </div>
-      ) : templates.length === 0 ? (
-        <EmptyState
-          title="No templates found"
-          description="Try a different search term."
-        />
-      ) : (
-        <div className="space-y-8">
-          {categories.map(([category, items]) => (
-            <section key={category}>
-              <h2 className="mb-3 font-display text-[13px] font-medium uppercase tracking-wide text-subtle">
-                {category}
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((template) => (
-                  <button
-                    key={template.id}
-                    type="button"
-                    onClick={() => setActive(template)}
-                    className="group rounded-xl border border-line bg-white p-4 text-left shadow-l1 transition-all hover:-translate-y-0.5 hover:border-brand/40"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-md bg-lavender text-brand">
-                        <LayoutTemplate size={15} />
-                      </span>
-                      {template.fields.length > 0 ? (
-                        <Badge className="bg-white border-line text-muted">
-                          {template.fields.length} fields
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-lavender border-transparent text-brand">
-                          Blank
-                        </Badge>
-                      )}
-                    </div>
-                    <h3 className="mt-3 font-display text-[15px] font-semibold text-ink">
+        {/* Category Tabs & Search */}
+        <section className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Template categories"
+            className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-line bg-white p-1 shadow-l1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedCategory === "all"}
+              onClick={() => setSelectedCategory("all")}
+              className={
+                selectedCategory === "all"
+                  ? "rounded-md bg-lavender px-3 py-1.5 font-display text-[13px] font-medium text-brand"
+                  : "rounded-md px-3 py-1.5 font-display text-[13px] font-medium text-muted transition-colors hover:text-ink"
+              }
+            >
+              All ({templates?.length ?? 0})
+            </button>
+            {categoryNames.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={
+                  selectedCategory === cat
+                    ? "rounded-md bg-lavender px-3 py-1.5 font-display text-[13px] font-medium text-brand"
+                    : "rounded-md px-3 py-1.5 font-display text-[13px] font-medium text-muted transition-colors hover:text-ink"
+                }
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search templates"
+              placeholder="Search templates..."
+              className="focus-ring h-9 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-[13.5px] text-ink placeholder:text-subtle"
+            />
+          </div>
+        </section>
+
+        {filteredTemplates === null ? (
+          <div className="flex justify-center py-16">
+            <Spinner />
+          </div>
+        ) : filteredTemplates.length === 0 ? (
+          <EmptyState
+            title="No templates found"
+            description="Try a different search term or category."
+          />
+        ) : (
+          <section
+            aria-label="Available templates"
+            className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
+          >
+            {filteredTemplates.map((template) => (
+              <article
+                key={template.id}
+                onClick={() => setActive(template)}
+                className="flex h-full cursor-pointer flex-col justify-between gap-4 rounded-xl border border-line bg-white p-5 shadow-l1 transition-colors hover:border-brand/40"
+              >
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-lavender text-brand">
+                      <LayoutTemplate size={18} />
+                    </span>
+                    <Badge className="border-transparent bg-lavender text-brand">
+                      <Sparkles size={11} className="mr-1" />
+                      {template.fields.length > 0 ? `${template.fields.length} variables` : "Blank"}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <h2 className="font-display text-[14.5px] font-semibold text-ink">
                       {template.name}
-                    </h3>
-                    <p className="mt-1 text-[13px] leading-5 text-muted">
+                    </h2>
+                    <p className="line-clamp-2 text-[13px] leading-5 text-muted">
                       {template.description}
                     </p>
-                    <p className="mt-3 line-clamp-2 text-[12.5px] leading-5 text-subtle">
-                      {template.preview}
-                    </p>
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="text-[11.5px] text-subtle">
-                        {template.isBuiltin ? "Built-in" : "Company"}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          title="Duplicate template"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleDuplicateTemplate(template);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              void handleDuplicateTemplate(template);
-                            }
-                          }}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-muted hover:bg-canvas hover:text-ink"
-                        >
-                          <Copy size={12} />
-                        </span>
-                        {!template.isBuiltin ? (
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            title="Delete template"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleDeleteTemplate(template);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                void handleDeleteTemplate(template);
-                              }
-                            }}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-muted hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 size={12} />
-                          </span>
-                        ) : null}
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => handlePreview(template, e)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              handlePreview(template, e as unknown as React.MouseEvent);
-                            }
-                          }}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2 text-xs font-medium text-muted hover:bg-canvas hover:text-ink"
-                        >
-                          <Eye size={12} /> Preview
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+                  <span className="text-[12px] text-muted">
+                    {template.category} · {template.isBuiltin ? "Built-in" : "Company"}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      title="Preview template"
+                      onClick={(e) => handlePreview(template, e)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-subtle transition-colors hover:bg-canvas hover:text-ink"
+                    >
+                      <Eye size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      title="Duplicate template"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDuplicateTemplate(template);
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-subtle transition-colors hover:bg-canvas hover:text-ink"
+                    >
+                      <Copy size={14} />
+                    </button>
+                    {!template.isBuiltin ? (
+                      <button
+                        type="button"
+                        title="Delete template"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteTemplate(template);
+                        }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-subtle transition-colors hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActive(template);
+                      }}
+                      className="rounded-lg bg-lavender px-3 py-1.5 font-display text-[12.5px] font-medium text-brand transition-colors hover:bg-brand hover:text-white"
+                    >
+                      Use Template
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
+      </div>
 
       <TemplateDialog
         template={active}
