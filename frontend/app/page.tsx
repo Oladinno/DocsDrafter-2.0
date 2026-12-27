@@ -32,6 +32,12 @@ export default function Home() {
 
           <div className="flex items-center gap-3">
             <Link
+              href="/careers"
+              className="text-sm font-medium text-muted hover:text-ink transition-colors px-3 py-1.5"
+            >
+              Careers
+            </Link>
+            <Link
               href="/login"
               className="text-sm font-medium text-muted hover:text-ink transition-colors px-3 py-1.5"
             >
@@ -153,6 +159,9 @@ export default function Home() {
         <div className="mx-auto max-w-6xl px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p>© 2026 DocsDrafter HRMS. All rights reserved.</p>
           <div className="flex gap-4">
+            <Link href="/careers" className="hover:text-ink transition-colors">
+              Careers
+            </Link>
             <Link href="/login" className="hover:text-ink transition-colors">
               Sign In
             </Link>
