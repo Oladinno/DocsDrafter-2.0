@@ -19,9 +19,10 @@ from pathlib import Path
 from typing import Any
 
 from docx import Document as DocxDocument
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt, RGBColor
+from docx.shared import Inches, Pt, RGBColor
 
 from app.services.content import (
     Block,
@@ -179,6 +180,98 @@ def append_blocks(document, blocks: list[Block], depth: int = 0) -> None:
             continue
 
 
+def _clear_paragraph(paragraph) -> None:
+    for child in list(paragraph._p):
+        if child.tag != qn("w:pPr"):
+            paragraph._p.remove(child)
+
+
+def _add_page_number(paragraph) -> None:
+    run = paragraph.add_run()
+    begin = OxmlElement("w:fldChar")
+    begin.set(qn("w:fldCharType"), "begin")
+    instr = OxmlElement("w:instrText")
+    instr.set(qn("xml:space"), "preserve")
+    instr.text = "PAGE"
+    end = OxmlElement("w:fldChar")
+    end.set(qn("w:fldCharType"), "end")
+    run._r.append(begin)
+    run._r.append(instr)
+    run._r.append(end)
+
+
+def _apply_letterhead(document, letterhead: dict[str, Any]) -> None:
+    align_map = {
+        "left": WD_ALIGN_PARAGRAPH.LEFT,
+        "center": WD_ALIGN_PARAGRAPH.CENTER,
+        "right": WD_ALIGN_PARAGRAPH.RIGHT,
+    }
+    alignment = align_map.get(str(letterhead.get("header_alignment") or "left"), WD_ALIGN_PARAGRAPH.LEFT)
+    for section in document.sections:
+        # Header: logo, company name and contact details.
+        header = section.header
+        header.is_linked_to_previous = False
+        head_p = header.paragraphs[0] if header.paragraphs else header.add_paragraph()
+        _clear_paragraph(head_p)
+        head_p.alignment = alignment
+        logo = letterhead.get("logo")
+        if logo:
+            try:
+                logo_run = head_p.add_run()
+                logo_run.add_picture(io.BytesIO(logo), width=Inches(0.8))
+                head_p.add_run(" ")
+            except Exception:  # pragma: no cover - bad image must not fail export
+                pass
+        company_name = str(letterhead.get("company_name") or "")
+        if company_name:
+            name_run = head_p.add_run(company_name)
+            name_run.bold = True
+            name_run.font.size = Pt(13)
+            name_run.font.color.rgb = INDIGO
+        if letterhead.get("show_contact_in_header", True):
+            lines: list[str] = []
+            if letterhead.get("address"):
+                lines.append(str(letterhead["address"]))
+            contact = " · ".join(
+                str(x) for x in (letterhead.get("email"), letterhead.get("phone")) if x
+            )
+            if contact:
+                lines.append(contact)
+            for line in lines:
+                line_p = header.add_paragraph(line)
+                line_p.alignment = alignment
+                for run in line_p.runs:
+                    run.font.size = Pt(8.5)
+                    run.font.color.rgb = SLATE
+
+        # Footer: footer text, confidentiality notice, website and page number.
+        footer = section.footer
+        footer.is_linked_to_previous = False
+        foot_p = footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
+        _clear_paragraph(foot_p)
+        bits: list[str] = []
+        if letterhead.get("footer_text"):
+            bits.append(str(letterhead["footer_text"]))
+        if letterhead.get("confidentiality_notice"):
+            bits.append(str(letterhead["confidentiality_notice"]))
+        if letterhead.get("show_website_in_footer") and letterhead.get("website"):
+            bits.append(str(letterhead["website"]))
+        if bits:
+            foot_run = foot_p.add_run(" · ".join(bits))
+            foot_run.font.size = Pt(8.5)
+            foot_run.font.color.rgb = SLATE
+        if letterhead.get("show_page_numbers"):
+            if bits:
+                foot_p.add_run("  ")
+            page_run = foot_p.add_run("Page ")
+            page_run.font.size = Pt(8.5)
+            page_run.font.color.rgb = SLATE
+            _add_page_number(foot_p)
+            for run in foot_p.runs:
+                run.font.size = Pt(8.5)
+                run.font.color.rgb = SLATE
+
+
 def _base_document() -> Any:
     document = DocxDocument()
     normal = document.styles["Normal"]
@@ -209,6 +302,7 @@ def build_docx(
     template_path: str | None = None,
     source: dict[str, Any] | None = None,
     show_title: bool = True,
+    letterhead: dict[str, Any] | None = None,
 ) -> bytes:
     document = None
     tpl = None
@@ -232,6 +326,8 @@ def build_docx(
                 _bottom_border(p)
 
     append_blocks(document, content.content)
+    if letterhead:
+        _apply_letterhead(document, letterhead)
 
     buffer = io.BytesIO()
     if tpl is not None:

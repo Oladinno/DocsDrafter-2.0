@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
@@ -103,6 +104,54 @@ def test_delete_export_removes_file_and_row(client: TestClient) -> None:
     deleted = client.delete(f"/api/exports/{export['id']}", headers=csrf_headers(client))
     assert deleted.status_code == 204
     assert client.get(f"/api/exports/{export['id']}").status_code == 404
+
+
+def test_export_uses_letterhead_and_respects_document_choice(client: TestClient) -> None:
+    from docx import Document as DocxDocument
+
+    register(client)
+    lh = client.post(
+        "/api/company/branding/letterheads",
+        headers=csrf_headers(client),
+        json={"name": "Corporate", "is_default": True, "footer_text": "Confidential footer"},
+    )
+    assert lh.status_code == 201, lh.text
+    lh_id = lh.json()["id"]
+
+    document = _document(client, "Letterhead doc")
+    assert document["useLetterhead"] is True
+    assert document["letterheadId"] == lh_id
+
+    export = _export(client, document["id"], "docx")
+    assert export["status"] == "succeeded", export.get("error")
+    parsed = DocxDocument(io.BytesIO(client.get(export["downloadUrl"]).content))
+    header_text = "\n".join(p.text for p in parsed.sections[0].header.paragraphs)
+    footer_text = "\n".join(p.text for p in parsed.sections[0].footer.paragraphs)
+    assert "Ada Labs" in header_text
+    assert "Confidential footer" in footer_text
+
+    off = client.post(
+        "/api/documents",
+        headers=csrf_headers(client),
+        json={"title": "Plain doc", "useLetterhead": False},
+    )
+    assert off.status_code == 201, off.text
+    assert off.json()["useLetterhead"] is False
+
+    export_off = _export(client, off.json()["id"], "docx")
+    parsed_off = DocxDocument(io.BytesIO(client.get(export_off["downloadUrl"]).content))
+    header_off = "\n".join(p.text for p in parsed_off.sections[0].header.paragraphs)
+    footer_off = "\n".join(p.text for p in parsed_off.sections[0].footer.paragraphs)
+    assert "Ada Labs" not in header_off
+    assert "Confidential footer" not in footer_off
+
+    patched = client.patch(
+        f"/api/documents/{off.json()['id']}",
+        headers=csrf_headers(client),
+        json={"useLetterhead": True},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["useLetterhead"] is True
 
 
 def test_uploadthing_signed_url_matches_documented_hmac() -> None:

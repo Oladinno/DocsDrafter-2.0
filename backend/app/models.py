@@ -198,6 +198,7 @@ class Document(Base):
     letterhead_id: Mapped[str | None] = mapped_column(
         ForeignKey("company_letterheads.id", ondelete="SET NULL"), nullable=True
     )
+    use_letterhead: Mapped[bool] = mapped_column(Boolean, default=True)
     access_level: Mapped[str] = mapped_column(String(30), default="company")
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     title: Mapped[str] = mapped_column(String(255), default="Untitled document")

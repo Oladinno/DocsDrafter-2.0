@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user, require_csrf, require_documents
 from app.tenancy import same_company
-from app.models import Candidate, Document, DocumentVersion, Employee, Export, Template, User
+from app.models import Candidate, CompanyLetterhead, Document, DocumentVersion, Employee, Export, Template, User
 from app.schemas import (
     DocumentCreateIn,
     DocumentListOut,
@@ -132,6 +132,8 @@ def _summary(document: Document, version_count: int = 0) -> DocumentSummaryOut:
         document_type=document.document_type or "custom",
         word_count=document.word_count or 0,
         version_count=version_count,
+        letterhead_id=document.letterhead_id,
+        use_letterhead=bool(document.use_letterhead),
         created_at=document.created_at,
         updated_at=document.updated_at,
     )
@@ -218,6 +220,27 @@ def create_document(
     if payload.candidate_id:
         same_company(db.get(Candidate, payload.candidate_id), user.company_id or "", "Candidate")
 
+    letterhead_id = payload.letterhead_id
+    if letterhead_id:
+        letterhead = db.get(CompanyLetterhead, letterhead_id)
+        if letterhead is None or letterhead.company_id != user.company_id:
+            raise HTTPException(status_code=404, detail="Letterhead not found")
+    use_letterhead = True if payload.use_letterhead is None else payload.use_letterhead
+    if letterhead_id is None and use_letterhead:
+        if template is not None and template.letterhead_id:
+            template_lh = db.get(CompanyLetterhead, template.letterhead_id)
+            if template_lh is not None and template_lh.company_id == user.company_id:
+                letterhead_id = template_lh.id
+        if letterhead_id is None and user.company_id:
+            default_lh = db.scalar(
+                select(CompanyLetterhead).where(
+                    CompanyLetterhead.company_id == user.company_id,
+                    CompanyLetterhead.is_default.is_(True),
+                )
+            )
+            if default_lh is not None:
+                letterhead_id = default_lh.id
+
     document = Document(
         owner_id=user.id,
         company_id=user.company_id,
@@ -226,6 +249,8 @@ def create_document(
         candidate_id=payload.candidate_id,
         category=payload.category or "general",
         document_type=payload.document_type or "custom",
+        letterhead_id=letterhead_id,
+        use_letterhead=use_letterhead,
         title=title[:255],
         content=content.model_dump(exclude_none=True),
         source=source,
@@ -292,6 +317,15 @@ def update_document(
         document.candidate_id = data["candidate_id"]
     if data.get("source") is not None:
         document.source = dict(data["source"] or {})
+    if "letterhead_id" in data:
+        letterhead_id = data["letterhead_id"]
+        if letterhead_id:
+            letterhead = db.get(CompanyLetterhead, letterhead_id)
+            if letterhead is None or letterhead.company_id != user.company_id:
+                raise HTTPException(status_code=404, detail="Letterhead not found")
+        document.letterhead_id = letterhead_id
+    if data.get("use_letterhead") is not None:
+        document.use_letterhead = bool(data["use_letterhead"])
     if content_changed:
         parsed = _parse(data["content"])
         document.content = parsed.model_dump(exclude_none=True)

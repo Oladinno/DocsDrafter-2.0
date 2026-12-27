@@ -44,6 +44,10 @@ function DocumentWorkspace() {
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [editor, setEditor] = React.useState<Editor | null>(null);
   const [stats, setStats] = React.useState<DocumentStats | null>(null);
+  const [letterheads, setLetterheads] = React.useState<
+    Array<{ id: string; name: string; is_default: boolean; footer_text: string }>
+  >([]);
+  const [brandName, setBrandName] = React.useState("");
 
   React.useEffect(() => {
     if (!sheetOpen) return;
@@ -76,6 +80,18 @@ function DocumentWorkspace() {
     apiGet<DocumentStats>(`/api/documents/${documentId}/stats`)
       .then((s) => {
         if (!cancelled) setStats(s);
+      })
+      .catch(() => undefined);
+    apiGet<Array<{ id: string; name: string; is_default: boolean; footer_text: string }>>(
+      "/api/company/branding/letterheads",
+    )
+      .then((rows) => {
+        if (!cancelled) setLetterheads(rows);
+      })
+      .catch(() => undefined);
+    apiGet<{ company_name: string }>("/api/company/branding")
+      .then((b) => {
+        if (!cancelled) setBrandName(b.company_name || "");
       })
       .catch(() => undefined);
     return () => {
@@ -116,7 +132,9 @@ function DocumentWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content]);
 
-  async function patch(fields: Partial<{ title: string; status: string }>) {
+  async function patch(
+    fields: Partial<{ title: string; status: string; useLetterhead: boolean; letterheadId: string | null }>,
+  ) {
     try {
       const updated = await apiPatch<DocumentModel>(
         `/api/documents/${documentId}`,
@@ -162,6 +180,14 @@ function DocumentWorkspace() {
   }
 
   const status = statusMeta(doc.status);
+  const hasLetterhead = letterheads.length > 0;
+  const activeLetterhead =
+    doc.useLetterhead === false
+      ? null
+      : (letterheads.find((lh) => lh.id === doc.letterheadId) ??
+        letterheads.find((lh) => lh.is_default) ??
+        letterheads[0] ??
+        null);
   const tabs: { id: Tab; label: string }[] = [
     { id: "ai", label: "Assistant" },
     { id: "versions", label: "Versions" },
@@ -260,6 +286,29 @@ function DocumentWorkspace() {
               </div>
             ) : null}
 
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px]">
+              {hasLetterhead ? (
+                <>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-muted">
+                    <input
+                      type="checkbox"
+                      checked={doc.useLetterhead !== false}
+                      onChange={(event) =>
+                        void patch({ useLetterhead: event.target.checked })
+                      }
+                      className="h-3.5 w-3.5 accent-[#302c7a]"
+                    />
+                    Use letterhead
+                  </label>
+                  {activeLetterhead ? (
+                    <span className="text-subtle">· {activeLetterhead.name}</span>
+                  ) : null}
+                </>
+              ) : (
+                <span className="text-subtle">No company letterhead is set.</span>
+              )}
+            </div>
+
             {error ? (
               <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-danger">
                 {error}
@@ -267,6 +316,16 @@ function DocumentWorkspace() {
             ) : null}
 
             <div className="rounded-xl border border-line bg-white p-6 shadow-l1 sm:p-10">
+              {activeLetterhead ? (
+                <div className="mb-6 border-b border-line pb-4">
+                  <p className="font-display text-[16px] font-semibold text-brand">
+                    {brandName || "Company letterhead"}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-subtle">
+                    Letterhead: {activeLetterhead.name}
+                  </p>
+                </div>
+              ) : null}
               <DocumentEditor
                 key={doc.id}
                 initialContent={content ?? { type: "doc", content: [] }}
@@ -277,6 +336,11 @@ function DocumentWorkspace() {
                 }}
                 onSelectionChange={setSelection}
               />
+              {activeLetterhead?.footer_text ? (
+                <div className="mt-6 border-t border-line pt-3 text-[11.5px] text-subtle">
+                  {activeLetterhead.footer_text}
+                </div>
+              ) : null}
             </div>
 
             <div className="mt-3 flex items-center justify-between text-[12px] text-subtle">
@@ -359,6 +423,7 @@ function DocumentWorkspace() {
               {tab === "exports" ? (
                 <ExportsPanel
                   documentId={doc.id}
+                  letterheadLabel={activeLetterhead ? activeLetterhead.name : "Off"}
                   onVersionCreated={() => setVersionsKey((key) => key + 1)}
                 />
               ) : null}

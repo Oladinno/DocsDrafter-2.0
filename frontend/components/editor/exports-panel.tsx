@@ -23,15 +23,13 @@ async function pollExport(id: string): Promise<ExportRecord> {
 export function ExportsPanel({
   documentId,
   onVersionCreated,
+  letterheadLabel,
 }: {
   documentId: string;
   onVersionCreated: () => void;
+  letterheadLabel?: string | null;
 }) {
   const [exports, setExports] = React.useState<ExportRecord[] | null>(null);
-  const [letterheads, setLetterheads] = React.useState<
-    Array<{ id: string; name: string; is_default: boolean }>
-  >([]);
-  const [letterheadId, setLetterheadId] = React.useState<string>("");
   const [busyFormat, setBusyFormat] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -43,15 +41,6 @@ export function ExportsPanel({
 
   React.useEffect(() => {
     load();
-    apiGet<Array<{ id: string; name: string; is_default: boolean }>>(
-      "/api/company/branding/letterheads",
-    )
-      .then((lhs) => {
-        setLetterheads(lhs);
-        const def = lhs.find((l) => l.is_default) ?? lhs[0];
-        if (def) setLetterheadId(def.id);
-      })
-      .catch(() => undefined);
   }, [load]);
 
   async function start(format: "docx" | "pdf") {
@@ -60,7 +49,7 @@ export function ExportsPanel({
     try {
       const created = await apiPost<ExportRecord>(
         `/api/documents/${documentId}/exports`,
-        { format, ...(letterheadId ? { letterheadId } : {}) },
+        { format },
       );
       const finished = await pollExport(created.id);
       if (finished.status === "failed") {
@@ -90,25 +79,9 @@ export function ExportsPanel({
         <h2 className="font-display text-[15px] font-semibold text-ink">Export</h2>
       </div>
 
-      {letterheads.length > 0 ? (
-        <div className="mb-3">
-          <label className="mb-1 block text-[11.5px] font-medium text-muted">
-            Letterhead
-          </label>
-          <select
-            value={letterheadId}
-            onChange={(e) => setLetterheadId(e.target.value)}
-            className="focus-ring h-8 w-full rounded-md border border-line bg-white px-2 text-[12.5px] text-ink"
-          >
-            <option value="">None (plain)</option>
-            {letterheads.map((lh) => (
-              <option key={lh.id} value={lh.id}>
-                {lh.name} {lh.is_default ? "(Default)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
+      <p className="mb-3 text-[12px] text-muted">
+        Letterhead: {letterheadLabel || "Off"}
+      </p>
 
       <div className="grid grid-cols-2 gap-2">
         <Button

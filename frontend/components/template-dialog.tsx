@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/card";
-import { apiPost } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import type { Document, Template, TemplateField } from "@/lib/types";
 
 /** Start a document from a template by filling its structured fields. */
@@ -27,11 +27,24 @@ export function TemplateDialog({
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [initializedFor, setInitializedFor] = React.useState<string | null>(null);
+  const [letterheads, setLetterheads] = React.useState<
+    Array<{ id: string; name: string; is_default: boolean }>
+  >([]);
+  const [useLetterhead, setUseLetterhead] = React.useState(true);
+
+  React.useEffect(() => {
+    apiGet<Array<{ id: string; name: string; is_default: boolean }>>(
+      "/api/company/branding/letterheads",
+    )
+      .then(setLetterheads)
+      .catch(() => undefined);
+  }, []);
 
   // Reset the form when a different template is opened (render-phase reset).
   if (template && initializedFor !== template.id) {
     setInitializedFor(template.id);
     setError(null);
+    setUseLetterhead(true);
     setValues(
       Object.fromEntries(
         template.fields.map((field) => [
@@ -63,6 +76,7 @@ export function TemplateDialog({
         templateId: template.id,
         source: values,
         ...(employeeId ? { employeeId } : {}),
+        ...(letterheads.length > 0 ? { useLetterhead } : {}),
       });
       router.push(`/documents/${document.id}`);
     } catch (err) {
@@ -117,6 +131,22 @@ export function TemplateDialog({
                 )}
               </Field>
             ))
+          )}
+        </div>
+
+        <div className="mt-4 border-t border-line pt-3">
+          {letterheads.length > 0 ? (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-muted">
+              <input
+                type="checkbox"
+                checked={useLetterhead}
+                onChange={(event) => setUseLetterhead(event.target.checked)}
+                className="h-3.5 w-3.5 accent-[#302c7a]"
+              />
+              Add company letterhead
+            </label>
+          ) : (
+            <p className="text-[12px] text-subtle">No company letterhead is set.</p>
           )}
         </div>
 

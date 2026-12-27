@@ -234,6 +234,8 @@ class DocumentCreateIn(APIModel):
     document_type: str = Field(default="custom", max_length=50)
     content: dict[str, Any] | None = None
     source: dict[str, Any] = Field(default_factory=dict)
+    letterhead_id: str | None = None
+    use_letterhead: bool | None = None
 
 
 class DocumentUpdateIn(APIModel):
@@ -245,6 +247,8 @@ class DocumentUpdateIn(APIModel):
     candidate_id: str | None = None
     content: dict[str, Any] | None = None
     source: dict[str, Any] | None = None
+    letterhead_id: str | None = None
+    use_letterhead: bool | None = None
 
 
 class DocumentSummaryOut(APIModel):
@@ -258,6 +262,8 @@ class DocumentSummaryOut(APIModel):
     document_type: str = "custom"
     word_count: int = 0
     version_count: int = 0
+    letterhead_id: str | None = None
+    use_letterhead: bool = True
     created_at: datetime
     updated_at: datetime
 

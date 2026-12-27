@@ -125,6 +125,8 @@ export type DocumentSummary = {
   documentType?: string;
   wordCount: number;
   versionCount: number;
+  letterheadId?: string | null;
+  useLetterhead?: boolean;
   createdAt: string;
   updatedAt: string;
 };
