@@ -192,14 +192,7 @@ function Templates() {
   }, [templates, selectedCategory]);
 
   return (
-    <AppShell
-      actions={
-        <Button variant="primary" onClick={() => setShowCreate(true)} className="gap-1.5">
-          <Plus size={15} />
-          <span className="hidden sm:inline">Create Template</span>
-        </Button>
-      }
-    >
+    <AppShell>
       <div className="flex flex-col gap-6">
         {/* Page Title & Primary CTA */}
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

@@ -103,14 +103,7 @@ function Documents() {
   ];
 
   return (
-    <AppShell
-      actions={
-        <Button variant="primary" onClick={newBlank} disabled={creating}>
-          <Sparkles size={15} />
-          <span className="hidden sm:inline">{creating ? "Creating…" : "New AI Draft"}</span>
-        </Button>
-      }
-    >
+    <AppShell>
       <div className="flex flex-col gap-6">
         {/* Header */}
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

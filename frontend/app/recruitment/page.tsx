@@ -412,56 +412,42 @@ export default function RecruitmentPage() {
   return (
     <AppShell
       actions={
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/careers"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink hover:bg-canvas"
+        <div className="relative">
+          <Button
+            variant="secondary"
+            size="compact"
+            onClick={() => setShowNotifs((v) => !v)}
+            className="gap-1.5"
           >
-            <ExternalLink size={14} /> Career Portal
-          </Link>
-          <div className="relative">
-            <Button
-              variant="secondary"
-              size="compact"
-              onClick={() => setShowNotifs((v) => !v)}
-              className="gap-1.5"
-            >
-              <Bell size={14} />
-              <span>{notifications.filter((n) => !n.is_read).length}</span>
-            </Button>
-            {showNotifs && (
-              <div className="absolute right-0 z-40 mt-2 w-80 rounded-xl border border-line bg-white p-3 shadow-xl">
-                <div className="mb-2 flex items-center justify-between border-b border-line pb-1.5">
-                  <span className="text-xs font-semibold text-ink">Recruitment Notifications</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowNotifs(false)}
-                    className="text-xs text-muted hover:text-ink"
-                  >
-                    Close
-                  </button>
-                </div>
-                {notifications.length === 0 ? (
-                  <p className="py-3 text-center text-xs text-muted">No notifications yet.</p>
-                ) : (
-                  <div className="max-h-64 space-y-2 overflow-y-auto">
-                    {notifications.map((n) => (
-                      <div key={n.id} className="rounded-lg bg-canvas p-2 text-xs">
-                        <div className="font-medium text-ink">{n.title}</div>
-                        <div className="text-muted">{n.message}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+            <Bell size={14} />
+            <span>{notifications.filter((n) => !n.is_read).length}</span>
+          </Button>
+          {showNotifs && (
+            <div className="absolute right-0 z-40 mt-2 w-80 rounded-xl border border-line bg-white p-3 shadow-xl">
+              <div className="mb-2 flex items-center justify-between border-b border-line pb-1.5">
+                <span className="text-xs font-semibold text-ink">Recruitment Notifications</span>
+                <button
+                  type="button"
+                  onClick={() => setShowNotifs(false)}
+                  className="text-xs text-muted hover:text-ink"
+                >
+                  Close
+                </button>
               </div>
-            )}
-          </div>
-          <Button variant="secondary" onClick={() => setShowCandModal(true)} className="gap-1.5">
-            <UserPlus size={15} /> Add Candidate
-          </Button>
-          <Button onClick={openCreateJob} className="gap-1.5 shadow-sm">
-            <Plus size={15} /> Create Requisition
-          </Button>
+              {notifications.length === 0 ? (
+                <p className="py-3 text-center text-xs text-muted">No notifications yet.</p>
+              ) : (
+                <div className="max-h-64 space-y-2 overflow-y-auto">
+                  {notifications.map((n) => (
+                    <div key={n.id} className="rounded-lg bg-canvas p-2 text-xs">
+                      <div className="font-medium text-ink">{n.title}</div>
+                      <div className="text-muted">{n.message}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       }
     >
@@ -577,25 +563,17 @@ export default function RecruitmentPage() {
           </div>
         )}
 
-        {/* Header Summary */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="font-display text-xl font-bold text-ink">Recruitment & ATS</h1>
-            <p className="text-sm text-muted">
-              Manage candidate pipelines, interviews, and DocsDrafter offer letters.
-            </p>
-          </div>
-
-          <div className="w-full grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Job Postings & Filter */}
+        <div className="flex flex-col gap-4">
+        <div className="w-full grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {jobs.map((j) => (
               <div
                 key={j.id}
                 onClick={() => setSelectedJob(j.id)}
-                className={`cursor-pointer rounded-lg border p-3 text-xs transition ${
-                  selectedJob === j.id
+                className={`cursor-pointer rounded-lg border p-3 text-xs transition ${selectedJob === j.id
                     ? "border-brand bg-brand/5"
                     : "border-line bg-white hover:border-gray-300"
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-ink truncate">{j.title}</span>
