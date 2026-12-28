@@ -36,8 +36,10 @@ interface OnboardingChecklist {
 
 interface EmployeeOption {
   id: string;
-  first_name: string;
-  last_name: string;
+  firstName?: string;
+  lastName?: string;
+  first_name?: string;
+  last_name?: string;
   email: string;
 }
 
@@ -77,7 +79,10 @@ function OnboardingWorkspace() {
       const data = await apiGet<OnboardingChecklist[]>("/api/onboarding");
       setChecklists(data);
       if (isHr) {
-        const emps = await apiGet<EmployeeOption[]>("/api/employees").catch(() => []);
+        const empsRes = await apiGet<EmployeeOption[] | { items?: EmployeeOption[] }>("/api/employees").catch(
+          () => [],
+        );
+        const emps = Array.isArray(empsRes) ? empsRes : (empsRes?.items ?? []);
         setEmployees(emps);
         if (emps.length > 0) {
           setSelectedEmpId((prev) => prev || emps[0].id);
@@ -339,7 +344,7 @@ function OnboardingWorkspace() {
             >
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
-                  {emp.first_name} {emp.last_name} ({emp.email})
+                  {(emp.firstName ?? emp.first_name ?? "")} {(emp.lastName ?? emp.last_name ?? "")} ({emp.email})
                 </option>
               ))}
             </select>
