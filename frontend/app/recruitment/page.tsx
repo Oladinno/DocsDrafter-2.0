@@ -122,6 +122,7 @@ export default function RecruitmentPage() {
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [selectedJob, setSelectedJob] = React.useState<string>("all");
+  const [candidateQuery, setCandidateQuery] = React.useState<string>("");
   const [publishedBanner, setPublishedBanner] = React.useState<string | null>(null);
 
   // Create / Edit Job Modal state
@@ -465,6 +466,31 @@ export default function RecruitmentPage() {
       }
     >
       <div className="space-y-6">
+        {/* Page Header */}
+        <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="font-display text-[24px] font-semibold tracking-tight text-ink">
+              Recruitment &amp; ATS
+            </h1>
+            <p className="mt-1 text-[14px] text-muted">
+              Manage open requisitions, track candidates, schedule interviews, and generate offers.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2.5">
+            <Link
+              href="/careers"
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 font-display text-[13px] font-medium text-ink shadow-l1 transition-colors hover:bg-canvas"
+            >
+              <ExternalLink size={14} className="text-muted" />
+              Careers Portal
+            </Link>
+            <Button variant="primary" onClick={openCreateJob} className="h-10 gap-1.5 px-4">
+              <Plus size={15} />
+              Post Job
+            </Button>
+          </div>
+        </section>
+
         {loadError ? (
           <div
             role="alert"
@@ -476,30 +502,66 @@ export default function RecruitmentPage() {
             </Button>
           </div>
         ) : null}
-        {/* Stats Bar */}
+
+        {/* 4-Column KPI Strip */}
         {stats && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <div className="rounded-xl border border-line bg-white p-3">
-              <div className="text-[11px] font-medium text-muted">Total Openings</div>
-              <div className="mt-1 text-lg font-bold text-ink">{stats.total_jobs}</div>
+          <section aria-label="Recruitment metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
+              <div className="flex items-center justify-between text-muted">
+                <span className="font-display text-[13px] font-medium">Open Requisitions</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-[28px] font-semibold tabular-nums text-ink">
+                  {stats.open_jobs}
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-display text-[11px] font-medium tabular-nums text-emerald-700">
+                  {stats.total_jobs} total
+                </span>
+              </div>
             </div>
-            <div className="rounded-xl border border-line bg-white p-3">
-              <div className="text-[11px] font-medium text-muted">Open Roles</div>
-              <div className="mt-1 text-lg font-bold text-emerald-600">{stats.open_jobs}</div>
+
+            <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
+              <div className="flex items-center justify-between text-muted">
+                <span className="font-display text-[13px] font-medium">Active Applications</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-[28px] font-semibold tabular-nums text-ink">
+                  {stats.total_applications}
+                </span>
+                <span className="rounded-full bg-lavender px-2 py-0.5 font-display text-[11px] font-medium tabular-nums text-brand">
+                  {candidates.length} candidates
+                </span>
+              </div>
             </div>
-            <div className="rounded-xl border border-line bg-white p-3">
-              <div className="text-[11px] font-medium text-muted">Applications</div>
-              <div className="mt-1 text-lg font-bold text-ink">{stats.total_applications}</div>
+
+            <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
+              <div className="flex items-center justify-between text-muted">
+                <span className="font-display text-[13px] font-medium">Hired</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-[28px] font-semibold tabular-nums text-ink">
+                  {stats.hired}
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-display text-[11px] font-medium text-emerald-700">
+                  Onboard ready
+                </span>
+              </div>
             </div>
-            <div className="rounded-xl border border-line bg-white p-3">
-              <div className="text-[11px] font-medium text-muted">Hired</div>
-              <div className="mt-1 text-lg font-bold text-brand">{stats.hired}</div>
+
+            <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
+              <div className="flex items-center justify-between text-muted">
+                <span className="font-display text-[13px] font-medium">Rejected</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-[28px] font-semibold tabular-nums text-ink">
+                  {stats.rejected}
+                </span>
+                <span className="rounded-full bg-red-50 px-2 py-0.5 font-display text-[11px] font-medium text-red-700">
+                  Archived
+                </span>
+              </div>
             </div>
-            <div className="rounded-xl border border-line bg-white p-3">
-              <div className="text-[11px] font-medium text-muted">Rejected</div>
-              <div className="mt-1 text-lg font-bold text-rose-600">{stats.rejected}</div>
-            </div>
-          </div>
+          </section>
         )}
 
         {publishedBanner && (
