@@ -31,6 +31,23 @@ PDF_MIME = "application/pdf"
 MIME_BY_FORMAT = {"docx": DOCX_MIME, "pdf": PDF_MIME}
 
 
+def _block_plain_text(node: Any) -> str:
+    if isinstance(node, dict):
+        text = node.get("text") or ""
+        children = node.get("content") or []
+        return text + "".join(_block_plain_text(c) for c in children)
+    return ""
+
+
+def _content_starts_with_title(content: DocumentContent, title: str) -> bool:
+    if not content.content or not title:
+        return False
+    first = content.content[0]
+    if not isinstance(first, dict) or first.get("type") != "heading":
+        return False
+    return _block_plain_text(first).strip().lower() == title.strip().lower()
+
+
 def export_file_name(title: str, fmt: str) -> str:
     slug = re.sub(r"[^A-Za-z0-9]+", "-", title or "document").strip("-").lower()
     slug = slug[:60] or "document"
@@ -237,6 +254,8 @@ def perform_export(export_id: str) -> dict[str, Any]:
                 parts.append(company.phone)
             meta_line = " · ".join(parts)
 
+        show_title = not _content_starts_with_title(content, document.title)
+
         if fmt == "docx":
             data = build_docx(
                 content,
@@ -244,6 +263,7 @@ def perform_export(export_id: str) -> dict[str, Any]:
                 meta=meta_line,
                 template_path=template_path,
                 source=document.source,
+                show_title=show_title,
                 letterhead=letterhead,
             )
         else:
@@ -254,6 +274,7 @@ def perform_export(export_id: str) -> dict[str, Any]:
                     meta=meta_line,
                     template_path=template_path,
                     source=document.source,
+                    show_title=show_title,
                     letterhead=letterhead,
                 )
                 data = render_pdf_from_docx(docx_bytes, binary=settings.libreoffice_bin)
@@ -263,7 +284,7 @@ def perform_export(export_id: str) -> dict[str, Any]:
                     content,
                     title=document.title,
                     meta=meta_line,
-                    include_document_title=True,
+                    include_document_title=show_title,
                 )
                 header_html = _letterhead_header_html(letterhead) if letterhead else None
                 footer_html = _letterhead_footer_html(letterhead) if letterhead else None
