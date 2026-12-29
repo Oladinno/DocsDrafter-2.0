@@ -7,8 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
-from app.models import Company, Document, Employee, JobPosting, User
+from app.deps import get_current_session, get_current_user, require_csrf
+from app.models import AuthSession, Company, Document, Employee, JobPosting, User
 from app.routes.documents import _summary, _version_counts
 from app.schemas import (
     CompanyOut,
@@ -28,6 +28,7 @@ from app.tenancy import (
     RECRUITMENT_ROLES,
     load_company,
     record_audit,
+    unique_company_slug,
     user_payload,
 )
 
@@ -288,3 +289,50 @@ def list_company_audit(
         }
         for r in rows
     ]
+
+
+from pydantic import BaseModel, Field
+
+companies_router = APIRouter(
+    prefix="/api/companies", tags=["company"], dependencies=[Depends(require_csrf)]
+)
+
+
+class _OwnerCreateCompanyIn(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    industry: str = Field(default="", max_length=80)
+
+
+@companies_router.post("", response_model=UserOut, status_code=201)
+def owner_create_company(
+    payload: _OwnerCreateCompanyIn,
+    session_pair: tuple[User, AuthSession] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    user, session = session_pair
+    if user.account_type != "owner":
+        raise HTTPException(
+            status_code=403, detail="Only company owners can create companies"
+        )
+    company = Company(
+        name=payload.name.strip(),
+        slug=unique_company_slug(db, payload.name),
+        contact_email=user.email,
+        industry=payload.industry.strip(),
+        status="active",
+        owner_id=user.id,
+    )
+    db.add(company)
+    db.flush()
+    session.active_company_id = company.id
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="company.created",
+        entity_type="company",
+        entity_id=company.id,
+    )
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user_payload(user, active_company=company))
