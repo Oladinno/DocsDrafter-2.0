@@ -1,21 +1,27 @@
 "use client";
 
-import { Building2, Check, ChevronDown, Loader2, Plus } from "lucide-react";
-import Link from "next/link";
+import { Building2, Check, ChevronDown, Loader2, Plus, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
-import { useToast } from "@/components/ui/toast";
 
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { apiPost } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function WorkspaceSwitcher() {
-  const { user, switchCompany } = useAuth();
+  const { user, switchCompany, refresh } = useAuth();
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
   const [switchingId, setSwitchingId] = React.useState<string | null>(null);
+  const [showCreate, setShowCreate] = React.useState(false);
+  const [newName, setNewName] = React.useState("");
+  const [newIndustry, setNewIndustry] = React.useState("");
+  const [creating, setCreating] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
@@ -64,6 +70,33 @@ export function WorkspaceSwitcher() {
       toast.error(message);
     } finally {
       setSwitchingId(null);
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || creating) return;
+    setCreating(true);
+    try {
+      await apiPost<User>("/api/companies", {
+        name: newName.trim(),
+        industry: newIndustry.trim(),
+      });
+      await refresh();
+      setShowCreate(false);
+      setNewName("");
+      setNewIndustry("");
+      toast.success("Company created");
+      if (pathname === "/workspace/empty") {
+        router.push("/dashboard");
+      } else {
+        router.refresh();
+        window.location.reload();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create company");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -131,14 +164,76 @@ export function WorkspaceSwitcher() {
             )}
           </div>
           <div className="mt-1 border-t border-line pt-1">
-            <Link
-              href="/company"
-              onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink transition hover:bg-canvas"
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setShowCreate(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink transition hover:bg-canvas cursor-pointer"
             >
               <Plus size={14} className="text-brand" />
-              <span>Create / Manage Companies</span>
-            </Link>
+              <span>Create New Company</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between pb-3">
+              <h2 className="text-base font-semibold text-ink">Create New Company</h2>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="rounded-lg p-1 text-muted hover:bg-gray-100"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleCreate(e)} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink">
+                  Company Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  placeholder="e.g. XYZ Enterprises"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink">
+                  Industry (optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  placeholder="e.g. Technology"
+                  value={newIndustry}
+                  onChange={(e) => setNewIndustry(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowCreate(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={creating}>
+                  {creating ? "Creating…" : "Create Company"}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}
