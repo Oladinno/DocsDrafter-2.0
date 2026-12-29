@@ -4,7 +4,7 @@ import * as React from "react";
 
 import { AppShell, RequireAuth, SearchInput } from "@/components/app-shell";
 import { Card } from "@/components/ui/card";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import type { PlatformEmployee, User } from "@/lib/types";
 
 export default function PeoplePage() {
@@ -19,8 +19,24 @@ function People() {
   const [tab, setTab] = React.useState<"users" | "owners" | "employees">("users");
   const [query, setQuery] = React.useState("");
   const [users, setUsers] = React.useState<User[] | null>(null);
+  const [promotingId, setPromotingId] = React.useState<string | null>(null);
   const [people, setPeople] = React.useState<PlatformEmployee[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+
+  const handlePromoteToOwner = async (userId: string) => {
+    setPromotingId(userId);
+    setError(null);
+    try {
+      const updated = await apiPost<User>(`/api/platform/users/${userId}/promote-owner`, {});
+      setUsers((prev) =>
+        prev ? prev.map((u) => (u.id === userId ? updated : u)) : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to promote user");
+    } finally {
+      setPromotingId(null);
+    }
+  };
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -130,6 +146,7 @@ function People() {
                 <th className="px-4 py-2 font-medium">Role</th>
                 <th className="px-4 py-2 font-medium">Company / Owned</th>
                 <th className="px-4 py-2 font-medium">Status</th>
+                <th className="px-4 py-2 font-medium text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -173,6 +190,20 @@ function People() {
                     >
                       {u.isActive ? "Active" : "Inactive"}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {u.accountType !== "owner" && u.accountType !== "super_admin" ? (
+                      <button
+                        type="button"
+                        disabled={promotingId === u.id}
+                        onClick={() => void handlePromoteToOwner(u.id)}
+                        className="rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink shadow-xs transition hover:bg-canvas disabled:opacity-50 cursor-pointer"
+                      >
+                        {promotingId === u.id ? "Promoting…" : "Promote to Owner"}
+                      </button>
+                    ) : (
+                      <span className="text-xs text-muted">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

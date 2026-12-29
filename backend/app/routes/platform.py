@@ -252,6 +252,24 @@ def list_platform_users(
     return [UserOut.model_validate(user_payload(u)) for u in users]
 
 
+@router.post("/users/{user_id}/promote-owner", response_model=UserOut)
+def promote_user_to_owner(
+    user_id: str,
+    db: Session = Depends(get_db),
+) -> UserOut:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.account_type = "owner"
+    if user.company_id:
+        company = db.get(Company, user.company_id)
+        if company is not None:
+            company.owner_id = user.id
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user_payload(user))
+
+
 @router.get("/employees", response_model=list[PlatformEmployeeOut])
 def list_employees(
     q: str | None = Query(default=None, max_length=200),
