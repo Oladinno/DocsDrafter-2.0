@@ -111,6 +111,10 @@ export function AppShell({
       router.replace(home);
       return;
     }
+    if (user.accountType === "owner" && !user.company && pathname !== "/workspace/empty") {
+      router.replace("/workspace/empty");
+      return;
+    }
     if (user.company?.status === "pending" && pathname !== "/pending") {
       router.replace("/pending");
       return;
@@ -314,7 +318,7 @@ export function AppShell({
             {search ? <div className="hidden md:block">{search}</div> : null}
             {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
             {role && role !== "super_admin" ? <WorkspaceSwitcher /> : null}
-            {role && role !== "super_admin" ? <NotificationBell /> : null}
+            {role && role !== "super_admin" && user?.company ? <NotificationBell /> : null}
 
             {/* User Avatar Dropdown */}
             <div ref={userMenuRef} className="relative hidden sm:block">
