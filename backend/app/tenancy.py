@@ -59,7 +59,11 @@ def company_brief(company: Company) -> dict:
 def user_payload(
     user: User, active_company: Company | None = None
 ) -> dict:
-    company = active_company if active_company is not None else user.company
+    company = (
+        active_company
+        if active_company is not None or user.account_type == "owner"
+        else user.company
+    )
     owned = (
         [company_brief(c) for c in (user.owned_companies or [])]
         if user.account_type == "owner"
