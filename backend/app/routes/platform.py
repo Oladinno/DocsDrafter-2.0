@@ -234,6 +234,24 @@ def update_platform_user(
     return UserOut.model_validate(user_payload(member))
 
 
+@router.get("/users", response_model=list[UserOut])
+def list_platform_users(
+    q: str | None = Query(default=None, max_length=200),
+    account_type: str | None = Query(default=None, max_length=30),
+    db: Session = Depends(get_db),
+) -> list[UserOut]:
+    stmt = select(User).order_by(User.created_at.desc())
+    if account_type:
+        stmt = stmt.where(User.account_type == account_type)
+    if q:
+        term = f"%{q.strip()}%"
+        stmt = stmt.where(
+            User.name.ilike(term) | User.email.ilike(term) | User.role.ilike(term)
+        )
+    users = db.scalars(stmt.limit(300)).all()
+    return [UserOut.model_validate(user_payload(u)) for u in users]
+
+
 @router.get("/employees", response_model=list[PlatformEmployeeOut])
 def list_employees(
     q: str | None = Query(default=None, max_length=200),
