@@ -293,6 +293,8 @@ export default function EmployeesPage() {
     }
   };
 
+  const [showOnboardingOnly, setShowOnboardingOnly] = React.useState(false);
+
   const filtered = employees.filter((emp) => {
     const matchesSearch =
       !search ||
@@ -302,7 +304,8 @@ export default function EmployeesPage() {
       emp.employeeCode.toLowerCase().includes(search.toLowerCase());
 
     const matchesDept = selectedDept === "all" || emp.departmentId === selectedDept;
-    return matchesSearch && matchesDept;
+    const matchesStatus = !showOnboardingOnly || emp.employmentStatus === "onboarding";
+    return matchesSearch && matchesDept && matchesStatus;
   });
 
   return (
@@ -310,7 +313,7 @@ export default function EmployeesPage() {
       actions={
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => setShowDeptModal(true)} className="gap-1.5">
-            <Building2 size={15} /> Departments
+            <Building2 size={15} /> Departments <Plus size={14} />
           </Button>
           <Button onClick={() => setShowCreateModal(true)} className="gap-1.5 shadow-sm">
             <Plus size={15} /> Add Employee
@@ -356,17 +359,30 @@ export default function EmployeesPage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-line bg-white p-5 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setShowOnboardingOnly((prev) => !prev)}
+            className={`w-full rounded-xl border p-5 text-left shadow-xs transition cursor-pointer ${
+              showOnboardingOnly
+                ? "border-amber-400 bg-amber-50/40 ring-2 ring-amber-400/20"
+                : "border-line bg-white hover:border-amber-300"
+            }`}
+          >
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-muted">Active Onboarding</span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
                 <UserCheck size={16} />
               </span>
             </div>
-            <div className="mt-2 text-2xl font-bold tracking-tight text-ink">
-              {employees.filter((e) => e.employmentStatus === "onboarding").length}
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="text-2xl font-bold tracking-tight text-ink">
+                {employees.filter((e) => e.employmentStatus === "onboarding").length}
+              </span>
+              <span className="text-xs font-medium text-amber-700">
+                {showOnboardingOnly ? "Showing onboarding" : "Click to view"}
+              </span>
             </div>
-          </div>
+          </button>
         </div>
 
         {/* Filters and search bar */}

@@ -506,7 +506,14 @@ export default function RecruitmentPage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedJob("all");
+                document.getElementById("candidates-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+              className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 text-left shadow-l1 transition hover:border-brand/40 hover:bg-lavender/20 cursor-pointer"
+            >
               <div className="flex items-center justify-between text-muted">
                 <span className="font-display text-[13px] font-medium">Active Applications</span>
               </div>
@@ -518,7 +525,7 @@ export default function RecruitmentPage() {
                   {candidates.length} candidates
                 </span>
               </div>
-            </div>
+            </button>
 
             <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
               <div className="flex items-center justify-between text-muted">
@@ -723,7 +730,7 @@ export default function RecruitmentPage() {
         </div>
 
         {/* ATS Pipeline Kanban Board */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-6">
+        <div id="candidates-section" className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-6">
           {STAGES.map((col) => {
             const matchingCandidates = candidates.filter((c) =>
               c.applications.some(
