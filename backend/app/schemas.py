@@ -68,11 +68,17 @@ class UserOut(APIModel):
     id: str
     email: str
     name: str
+    account_type: str = "hr_admin"
     role: str
     company_id: str | None = None
     company: CompanyBriefOut | None = None
+    owned_companies: list[CompanyBriefOut] = Field(default_factory=list)
     is_active: bool = True
     created_at: datetime
+
+
+class SwitchCompanyIn(APIModel):
+    company_id: str = Field(min_length=1, max_length=36)
 
 
 class CompanyUserCreateIn(APIModel):

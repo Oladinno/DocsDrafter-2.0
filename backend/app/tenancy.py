@@ -14,6 +14,7 @@ from app.models import (
     Candidate,
     CandidateApplication,
     Company,
+    CompanyMembership,
     Department,
     Document,
     DocumentVersion,
@@ -55,15 +56,24 @@ def company_brief(company: Company) -> dict:
     }
 
 
-def user_payload(user: User) -> dict:
-    company = user.company
+def user_payload(
+    user: User, active_company: Company | None = None
+) -> dict:
+    company = active_company if active_company is not None else user.company
+    owned = (
+        [company_brief(c) for c in (user.owned_companies or [])]
+        if user.account_type == "owner"
+        else []
+    )
     return {
         "id": user.id,
         "email": user.email,
         "name": user.name,
+        "account_type": user.account_type,
         "role": user.role,
-        "company_id": user.company_id,
+        "company_id": company.id if company is not None else user.company_id,
         "company": company_brief(company) if company is not None else None,
+        "owned_companies": owned,
         "is_active": user.is_active,
         "created_at": user.created_at,
     }
@@ -105,12 +115,45 @@ def record_audit(
     )
 
 
-def load_company(db: Session, user: User) -> Company:
+def resolve_active_company_id(
+    db: Session, user: User, session: AuthSession | None = None
+) -> str | None:
+    if user.account_type == "owner":
+        if session is not None and session.active_company_id:
+            owned = db.scalar(
+                select(Company.id).where(
+                    Company.id == session.active_company_id,
+                    Company.owner_id == user.id,
+                )
+            )
+            if owned is not None:
+                return owned
+        return db.scalar(
+            select(Company.id)
+            .where(Company.owner_id == user.id)
+            .order_by(Company.created_at.asc())
+        )
+
+    membership_cid = db.scalar(
+        select(CompanyMembership.company_id).where(
+            CompanyMembership.user_id == user.id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+    if membership_cid is not None:
+        return membership_cid
+    return user.company_id
+
+
+def load_company(
+    db: Session, user: User, session: AuthSession | None = None
+) -> Company:
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is deactivated")
-    if not user.company_id:
+    company_id = resolve_active_company_id(db, user, session)
+    if not company_id:
         raise HTTPException(status_code=403, detail="No company workspace")
-    company = db.get(Company, user.company_id)
+    company = db.get(Company, company_id)
     if company is None:
         raise HTTPException(status_code=403, detail="Company not found")
     return company
@@ -122,11 +165,24 @@ def enforce_tenant(
     *,
     roles: frozenset[str],
     service: str | None = None,
+    session: AuthSession | None = None,
 ) -> Company:
     """Require an active company and an enabled service."""
-    if user.role not in roles:
-        raise HTTPException(status_code=403, detail="You do not have access to this action")
-    company = load_company(db, user)
+    company = load_company(db, user, session)
+    if user.account_type == "owner":
+        if company.owner_id != user.id:
+            raise HTTPException(status_code=403, detail="You do not own this company")
+    else:
+        membership = db.scalar(
+            select(CompanyMembership).where(
+                CompanyMembership.user_id == user.id,
+                CompanyMembership.company_id == company.id,
+                CompanyMembership.is_active.is_(True),
+            )
+        )
+        effective_role = membership.role if membership is not None else user.role
+        if effective_role not in roles:
+            raise HTTPException(status_code=403, detail="You do not have access to this action")
     if company.status != "active":
         raise HTTPException(
             status_code=403, detail=f"Company is {company.status}"
@@ -180,16 +236,38 @@ def delete_company(db: Session, company: Company) -> None:
     db.execute(delete(Department).where(Department.company_id == cid))
     db.execute(delete(Template).where(Template.company_id == cid))
 
+    db.execute(delete(CompanyMembership).where(CompanyMembership.company_id == cid))
+
     user_ids = list(db.scalars(select(User.id).where(User.company_id == cid)).all())
-    if user_ids:
-        db.execute(delete(AuthSession).where(AuthSession.user_id.in_(user_ids)))
-        db.execute(delete(Job).where(Job.owner_id.in_(user_ids)))
-        db.execute(
-            update(AuditEvent)
-            .where(AuditEvent.actor_id.in_(user_ids))
-            .values(actor_id=None)
+    for uid in user_ids:
+        u = db.get(User, uid)
+        if u is None:
+            continue
+        has_other_membership = (
+            db.scalar(
+                select(CompanyMembership.id).where(
+                    CompanyMembership.user_id == uid,
+                    CompanyMembership.company_id != cid,
+                )
+            )
+            is not None
         )
-        db.execute(delete(User).where(User.id.in_(user_ids)))
+        if u.account_type == "owner" or has_other_membership:
+            u.company_id = None
+            db.execute(
+                update(AuthSession)
+                .where(AuthSession.user_id == uid, AuthSession.active_company_id == cid)
+                .values(active_company_id=None)
+            )
+        else:
+            db.execute(delete(AuthSession).where(AuthSession.user_id == uid))
+            db.execute(delete(Job).where(Job.owner_id == uid))
+            db.execute(
+                update(AuditEvent)
+                .where(AuditEvent.actor_id == uid)
+                .values(actor_id=None)
+            )
+            db.delete(u)
 
     db.execute(
         update(AuditEvent).where(AuditEvent.company_id == cid).values(company_id=None)

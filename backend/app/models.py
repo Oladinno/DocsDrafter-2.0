@@ -51,12 +51,23 @@ class Company(Base):
     employees_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     recruitment_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     documents_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    owner_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
-    users: Mapped[list[User]] = relationship(back_populates="company")
+    users: Mapped[list[User]] = relationship(
+        back_populates="company", foreign_keys="User.company_id"
+    )
+    owner: Mapped[User | None] = relationship(
+        back_populates="owned_companies", foreign_keys=[owner_id]
+    )
+    memberships: Mapped[list[CompanyMembership]] = relationship(
+        back_populates="company", cascade="all, delete-orphan"
+    )
 
 
 class AuditEvent(Base):
@@ -84,6 +95,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120), default="")
+    account_type: Mapped[str] = mapped_column(String(30), default="hr_admin", index=True)
     role: Mapped[str] = mapped_column(String(30), default="company_admin", index=True)
     company_id: Mapped[str | None] = mapped_column(
         ForeignKey("companies.id", ondelete="CASCADE"), nullable=True, index=True
@@ -91,7 +103,15 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-    company: Mapped[Company | None] = relationship(back_populates="users")
+    company: Mapped[Company | None] = relationship(
+        back_populates="users", foreign_keys=[company_id]
+    )
+    owned_companies: Mapped[list[Company]] = relationship(
+        back_populates="owner", foreign_keys="Company.owner_id"
+    )
+    memberships: Mapped[list[CompanyMembership]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     sessions: Mapped[list[AuthSession]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -112,6 +132,9 @@ class AuthSession(Base):
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
+    active_company_id: Mapped[str | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     csrf_token: Mapped[str] = mapped_column(String(128))
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -119,6 +142,29 @@ class AuthSession(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="sessions")
+
+
+class CompanyMembership(Base):
+    """Assigns HR administrators and employees to specific companies."""
+
+    __tablename__ = "company_memberships"
+    __table_args__ = (
+        UniqueConstraint("user_id", "company_id", name="uq_company_membership_user_company"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(30), default="hr_admin", index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped[User] = relationship(back_populates="memberships")
+    company: Mapped[Company] = relationship(back_populates="memberships")
 
 
 class Template(Base):

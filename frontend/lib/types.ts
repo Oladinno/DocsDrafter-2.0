@@ -34,9 +34,11 @@ export type User = {
   id: string;
   email: string;
   name: string;
+  accountType?: "owner" | "hr_admin" | "employee" | "super_admin" | string;
   role: string;
   companyId: string | null;
   company: CompanyBrief | null;
+  ownedCompanies?: CompanyBrief[];
   isActive: boolean;
   createdAt: string;
 };

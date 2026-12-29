@@ -10,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_session, get_current_user, require_csrf
 from app.models import AuthSession, Company, User
-from app.schemas import CsrfOut, LoginIn, RegisterIn, UserOut
+from app.schemas import CsrfOut, LoginIn, RegisterIn, SwitchCompanyIn, UserOut
 from app.security import (
     create_signed_token,
     generate_token,
@@ -20,7 +20,12 @@ from app.security import (
     hash_token,
     verify_password,
 )
-from app.tenancy import record_audit, unique_company_slug, user_payload
+from app.tenancy import (
+    record_audit,
+    resolve_active_company_id,
+    unique_company_slug,
+    user_payload,
+)
 
 router = APIRouter(
     prefix="/api/auth", tags=["auth"], dependencies=[Depends(require_csrf)]
@@ -62,21 +67,23 @@ def _clear_cookies(response: Response) -> None:
 
 def _open_session(
     db: Session, user: User, request: Request, response: Response
-) -> None:
+) -> AuthSession:
     token = generate_token()
     expires = datetime.now(timezone.utc) + timedelta(days=settings.session_ttl_days)
-    db.add(
-        AuthSession(
-            token_hash=hash_token(token),
-            user_id=user.id,
-            csrf_token=create_signed_token(),
-            user_agent=(request.headers.get("user-agent") or "")[:255],
-            expires_at=expires,
-        )
+    active_cid = resolve_active_company_id(db, user, None)
+    session = AuthSession(
+        token_hash=hash_token(token),
+        user_id=user.id,
+        active_company_id=active_cid,
+        csrf_token=create_signed_token(),
+        user_agent=(request.headers.get("user-agent") or "")[:255],
+        expires_at=expires,
     )
+    db.add(session)
     db.commit()
     _set_session_cookie(response, token)
     _set_csrf_cookie(response)
+    return session
 
 
 @router.get("/csrf", response_model=CsrfOut)
@@ -84,8 +91,8 @@ def csrf(response: Response) -> CsrfOut:
     return CsrfOut(csrf_token=_set_csrf_cookie(response))
 
 
-def _user_out(user: User) -> UserOut:
-    return UserOut.model_validate(user_payload(user))
+def _user_out(user: User, active_company: Company | None = None) -> UserOut:
+    return UserOut.model_validate(user_payload(user, active_company=active_company))
 
 
 @router.post("/register", response_model=UserOut, status_code=201)
@@ -110,12 +117,14 @@ def register(
         email=payload.email,
         password_hash=hash_password(payload.password),
         name=payload.name.strip() or payload.email.split("@")[0],
+        account_type="owner",
         role="company_admin",
         company_id=company.id,
         company=company,
     )
     db.add(user)
     db.flush()
+    company.owner_id = user.id
     record_audit(
         db,
         actor_id=user.id,
@@ -126,8 +135,9 @@ def register(
     )
     db.commit()
     db.refresh(user)
-    _open_session(db, user, request, response)
-    return _user_out(user)
+    session = _open_session(db, user, request, response)
+    active_company = db.get(Company, session.active_company_id) if session.active_company_id else None
+    return _user_out(user, active_company)
 
 
 @router.post("/login", response_model=UserOut)
@@ -142,8 +152,9 @@ def login(
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     if not user.is_active:
         raise HTTPException(status_code=401, detail="Account is deactivated")
-    _open_session(db, user, request, response)
-    return _user_out(user)
+    session = _open_session(db, user, request, response)
+    active_company = db.get(Company, session.active_company_id) if session.active_company_id else None
+    return _user_out(user, active_company)
 
 
 @router.post("/logout", status_code=204)
@@ -166,8 +177,35 @@ def logout(
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)) -> UserOut:
-    return _user_out(user)
+def me(
+    session_pair: tuple[User, AuthSession] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    user, session = session_pair
+    active_cid = resolve_active_company_id(db, user, session)
+    active_company = db.get(Company, active_cid) if active_cid else None
+    return _user_out(user, active_company)
+
+
+@router.post("/switch-company", response_model=UserOut)
+def switch_company(
+    payload: SwitchCompanyIn,
+    session_pair: tuple[User, AuthSession] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    user, session = session_pair
+    if user.account_type != "owner":
+        raise HTTPException(
+            status_code=403, detail="Only company owners can switch companies"
+        )
+    company = db.get(Company, payload.company_id)
+    if company is None or company.owner_id != user.id:
+        raise HTTPException(
+            status_code=403, detail="You do not own this company"
+        )
+    session.active_company_id = company.id
+    db.commit()
+    return _user_out(user, company)
 
 
 from pydantic import BaseModel, Field

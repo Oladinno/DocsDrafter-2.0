@@ -28,6 +28,7 @@ import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
+import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { homePath, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -312,6 +313,7 @@ export function AppShell({
           <div className="flex items-center gap-2.5 sm:gap-3">
             {search ? <div className="hidden md:block">{search}</div> : null}
             {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+            {role && role !== "super_admin" ? <WorkspaceSwitcher /> : null}
             {role && role !== "super_admin" ? <NotificationBell /> : null}
 
             {/* User Avatar Dropdown */}

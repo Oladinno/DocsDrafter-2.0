@@ -27,10 +27,12 @@ type AuthContextValue = {
   ) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  switchCompany: (companyId: string) => Promise<User>;
 };
 
 export function homePath(user: User): string {
   if (user.role === "super_admin") return "/platform";
+  if (user.accountType === "owner" && !user.company) return "/workspace/empty";
   if (user.company?.status === "suspended") return "/suspended";
   if (user.company?.status === "pending") return "/pending";
   return "/dashboard";
@@ -101,9 +103,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const switchCompany = useCallback(async (companyId: string) => {
+    const next = await api<User>("/api/auth/switch-company", {
+      method: "POST",
+      body: JSON.stringify({ companyId }),
+    });
+    setUser(next);
+    return next;
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refresh }),
-    [user, loading, login, register, logout, refresh],
+    () => ({ user, loading, login, register, logout, refresh, switchCompany }),
+    [user, loading, login, register, logout, refresh, switchCompany],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

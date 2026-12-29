@@ -67,16 +67,19 @@ def require_super_admin(user: User = Depends(get_current_user)) -> User:
 def _service_guard(roles_read: frozenset[str], roles_write: frozenset[str], service: str):
     def dependency(
         request: Request,
-        user: User = Depends(get_current_user),
+        session_pair: tuple[User, AuthSession] = Depends(get_current_session),
         db: Session = Depends(get_db),
     ) -> User:
+        user, session = session_pair
         write = request.method not in ("GET", "HEAD", "OPTIONS")
-        enforce_tenant(
+        company = enforce_tenant(
             user,
             db,
             roles=roles_write if write else roles_read,
             service=service,
+            session=session,
         )
+        user.company_id = company.id
         return user
 
     return dependency

@@ -154,6 +154,7 @@ export default function RecruitmentPage() {
 
   // Application Detail Drawer State
   const [detailApp, setDetailApp] = React.useState<ApplicationDetail | null>(null);
+  const [kpiModal, setKpiModal] = React.useState<"active" | "hired" | "rejected" | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [newNote, setNewNote] = React.useState("");
   const [ivTitle, setIvTitle] = React.useState("Technical Interview");
@@ -508,10 +509,7 @@ export default function RecruitmentPage() {
 
             <button
               type="button"
-              onClick={() => {
-                setSelectedJob("all");
-                document.getElementById("candidates-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }}
+              onClick={() => setKpiModal("active")}
               className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 text-left shadow-l1 transition hover:border-brand/40 hover:bg-lavender/20 cursor-pointer"
             >
               <div className="flex items-center justify-between text-muted">
@@ -527,7 +525,11 @@ export default function RecruitmentPage() {
               </div>
             </button>
 
-            <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
+            <button
+              type="button"
+              onClick={() => setKpiModal("hired")}
+              className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 text-left shadow-l1 transition hover:border-emerald-300 hover:bg-emerald-50/30 cursor-pointer"
+            >
               <div className="flex items-center justify-between text-muted">
                 <span className="font-display text-[13px] font-medium">Hired</span>
               </div>
@@ -539,9 +541,13 @@ export default function RecruitmentPage() {
                   Onboard ready
                 </span>
               </div>
-            </div>
+            </button>
 
-            <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 shadow-l1">
+            <button
+              type="button"
+              onClick={() => setKpiModal("rejected")}
+              className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-4 text-left shadow-l1 transition hover:border-red-300 hover:bg-red-50/30 cursor-pointer"
+            >
               <div className="flex items-center justify-between text-muted">
                 <span className="font-display text-[13px] font-medium">Rejected</span>
               </div>
@@ -553,7 +559,7 @@ export default function RecruitmentPage() {
                   Archived
                 </span>
               </div>
-            </div>
+            </button>
           </section>
         )}
 
@@ -1410,6 +1416,79 @@ export default function RecruitmentPage() {
           </div>
         </div>
       )}
+      {/* KPI Candidate List Modal */}
+      {kpiModal && (() => {
+        const title =
+          kpiModal === "active"
+            ? "Active Applications"
+            : kpiModal === "hired"
+              ? "Hired Candidates"
+              : "Rejected Candidates";
+        const rows = candidates.flatMap((c) =>
+          c.applications
+            .filter((app) =>
+              kpiModal === "active"
+                ? app.stage !== "rejected"
+                : app.stage === kpiModal
+            )
+            .map((app) => ({ candidate: c, app }))
+        );
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-2xl rounded-2xl border border-line bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-line px-6 py-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-ink">{title}</h2>
+                  <p className="text-xs text-muted">
+                    {rows.length} {rows.length === 1 ? "candidate" : "candidates"} — click a candidate to view their application and profile
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKpiModal(null)}
+                  className="rounded-lg p-1.5 text-muted hover:bg-gray-100"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="max-h-[65vh] divide-y divide-line overflow-y-auto px-6 py-2">
+                {rows.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted">
+                    No candidates found in this category.
+                  </p>
+                ) : (
+                  rows.map(({ candidate, app }) => (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => {
+                        setKpiModal(null);
+                        void openApplicationDetail(app.id);
+                      }}
+                      className="flex w-full items-center justify-between gap-4 py-3 text-left transition hover:bg-gray-50 px-2 rounded-lg cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-ink truncate">
+                          {candidate.firstName} {candidate.lastName}
+                        </div>
+                        <div className="text-xs text-muted truncate">
+                          {candidate.email} • {app.jobTitle || "General Application"}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="rounded-full bg-lavender px-2.5 py-0.5 text-xs font-medium capitalize text-brand">
+                          {app.stage}
+                        </span>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </AppShell>
   );
 }
