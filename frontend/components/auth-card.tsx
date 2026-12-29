@@ -108,7 +108,7 @@ export function AuthCard({
             <Sparkles size={18} />
           </span>
           <h1 className="mt-3 font-display text-[28px] font-semibold leading-9 tracking-tight text-ink">
-            {isLogin ? "Sign in to DocsDrafter" : "Register your company"}
+            {isLogin ? "Sign in to HRPilot" : "Register your company"}
           </h1>
           <p className="mt-1 text-[14px] text-muted">
             {isLogin

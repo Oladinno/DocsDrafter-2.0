@@ -25,23 +25,23 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://docsdrafter.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://HRPilot.app"),
   title: {
-    default: "DocsDrafter — HRMS & AI Document Workspace",
-    template: "%s | DocsDrafter",
+    default: "HRPilot — HRMS & AI Document Workspace",
+    template: "%s | HRPilot",
   },
   description:
     "Integrated multi-tenant HRMS and AI document workspace for recruitment, onboarding, leave, and company documents.",
   openGraph: {
     type: "website",
-    siteName: "DocsDrafter",
-    title: "DocsDrafter — HRMS & AI Document Workspace",
+    siteName: "HRPilot",
+    title: "HRPilot — HRMS & AI Document Workspace",
     description:
       "Integrated multi-tenant HRMS and AI document workspace for recruitment, onboarding, leave, and company documents.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "DocsDrafter — HRMS & AI Document Workspace",
+    title: "HRPilot — HRMS & AI Document Workspace",
     description:
       "Integrated multi-tenant HRMS and AI document workspace for recruitment, onboarding, leave, and company documents.",
   },

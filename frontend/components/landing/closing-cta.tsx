@@ -25,7 +25,7 @@ export function ClosingCta() {
           </h2>
           <p className="mt-4 max-w-2xl text-[14px] leading-relaxed text-white/75">
             Join thousands of executives, consultancies, and product teams
-            building their most consequential documents with DocsDrafter 2.0.
+            building their most consequential documents with HRPilot.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -33,7 +33,7 @@ export function ClosingCta() {
               href="/register"
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 font-display text-[14px] font-medium text-brand shadow-l1 transition-colors hover:bg-canvas"
             >
-              Get started with DocsDrafter Free
+              Get started with HRPilot Free
               <ArrowRight size={14} />
             </Link>
             <Link

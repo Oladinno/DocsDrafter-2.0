@@ -8,21 +8,21 @@ interface Testimonial {
 const testimonials: Testimonial[] = [
   {
     quote:
-      "Before DocsDrafter, our consultants manually transcribed briefings into proposals. Now a messy kickoff call becomes a structured draft in under a minute — and it exports flawlessly into Word.",
+      "Before HRPilot, our consultants manually transcribed briefings into proposals. Now a messy kickoff call becomes a structured draft in under a minute — and it exports flawlessly into Word.",
     initials: "AR",
     name: "Ana Rosetti",
     role: "Head of Delivery · Meridian Legal",
   },
   {
     quote:
-      "Most AI tools output fluffy boilerplate. DocsDrafter understands document structure — sections, placeholders, versions — and slots into a real drafting workflow.",
+      "Most AI tools output fluffy boilerplate. HRPilot understands document structure — sections, placeholders, versions — and slots into a real drafting workflow.",
     initials: "TK",
     name: "Thomas Kelly",
     role: "SVP, Design & Tech Group · Sirens Drone",
   },
   {
     quote:
-      "The DOCX export is solid gold — styled headings, lists and tables land perfectly in front of Fortune 500 procurement teams. DocsDrafter 2.0 has saved our team hundreds of hours.",
+      "The DOCX export is solid gold — styled headings, lists and tables land perfectly in front of Fortune 500 procurement teams. HRPilot has saved our team hundreds of hours.",
     initials: "MC",
     name: "Marcus Osei",
     role: "Co-founder · Orchestrations Guild",

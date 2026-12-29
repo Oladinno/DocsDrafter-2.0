@@ -220,7 +220,7 @@ export function Hero() {
             className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[12px] shadow-l1 transition-colors hover:border-brand/40"
           >
             <span className="font-medium text-ink">
-              DocsDrafter 2.0 is live — Synthesized Document Workspace
+              HRPilot is live — Synthesized Document Workspace
             </span>
             <ArrowUpRight size={13} className="text-muted" />
           </Link>

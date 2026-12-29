@@ -64,7 +64,7 @@ export function Footer() {
                 <FileText size={15} strokeWidth={2.2} />
               </span>
               <span className="font-display text-[15px] font-semibold tracking-tight">
-                DocsDrafter
+                HRPilot
               </span>
             </div>
             <p className="mt-4 max-w-xs text-[13px] leading-relaxed text-muted">
@@ -104,7 +104,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col items-start justify-between gap-3 border-t border-line pt-5 sm:flex-row sm:items-center">
           <p className="text-[12px] text-subtle">
-            © 2026 DocsDrafter Technologies Inc. All rights reserved.
+            © 2026 HRPilot Technologies Inc. All rights reserved.
           </p>
           <div className="flex items-center gap-4 text-[12px] text-subtle">
             <span className="inline-flex items-center gap-1.5">

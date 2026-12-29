@@ -38,7 +38,7 @@ export function OpenJobsSection() {
           <div className="max-w-2xl">
             <h2 className="font-display text-2xl font-bold text-ink">Careers</h2>
             <p className="mt-2 text-sm text-muted leading-relaxed">
-              Work with the companies hiring on DocsDrafter. Browse open roles and apply directly. No account needed.
+              Work with the companies hiring on HRPilot. Browse open roles and apply directly. No account needed.
             </p>
           </div>
           <Link href="/careers">

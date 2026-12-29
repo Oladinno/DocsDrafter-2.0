@@ -1,4 +1,4 @@
-/** HTTP client for the DocsDrafter API.
+/** HTTP client for the HRPilot API.
 
 Credentials (the HttpOnly session cookie) are always sent, and every
 state-changing request carries the signed double-submit CSRF token.

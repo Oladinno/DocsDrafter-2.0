@@ -20,7 +20,7 @@ export function Header() {
             <FileText size={15} strokeWidth={2.2} />
           </span>
           <span className="font-display text-[15px] font-semibold tracking-tight">
-            DocsDrafter
+            HRPilot
           </span>
         </Link>
 

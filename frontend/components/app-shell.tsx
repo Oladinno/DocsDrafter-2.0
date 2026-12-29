@@ -51,7 +51,7 @@ export function AppShell({
 
   React.useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("docsdrafter.sidebarCollapsed");
+      const saved = window.localStorage.getItem("HRPilot.sidebarCollapsed");
       if (saved === "true") setSidebarCollapsed(true);
     } catch {
       // ignore storage access errors
@@ -60,7 +60,7 @@ export function AppShell({
 
   React.useEffect(() => {
     try {
-      window.localStorage.setItem("docsdrafter.sidebarCollapsed", String(sidebarCollapsed));
+      window.localStorage.setItem("HRPilot.sidebarCollapsed", String(sidebarCollapsed));
     } catch {
       // ignore storage access errors
     }
@@ -225,7 +225,7 @@ export function AppShell({
                 <div className="flex min-w-0 flex-col">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate font-display text-[14px] font-semibold tracking-tight text-ink">
-                      DocsDrafter
+                      HRPilot
                     </span>
                     <span className="shrink-0 rounded bg-lavender px-1.5 py-0.5 font-display text-[10px] font-semibold text-brand">
                       2.0

@@ -22,7 +22,7 @@ export default function Home() {
             </span>
             <div className="flex items-center gap-2">
               <span className="font-display text-lg font-bold tracking-tight text-ink">
-                DocsDrafter
+                HRPilot
               </span>
               <span className="rounded bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand uppercase tracking-wider">
                 HRMS
@@ -66,7 +66,7 @@ export default function Home() {
 
           <p className="mx-auto mt-6 max-w-2xl text-lg text-muted leading-relaxed">
             From talent recruitment and applicant tracking to complete employee records
-            and one-click employment contracts with DocsDrafter document automation.
+            and one-click employment contracts with HRPilot document automation.
           </p>
 
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -142,7 +142,7 @@ export default function Home() {
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 mb-4">
                   <FileText size={20} />
                 </div>
-                <h3 className="font-display text-base font-semibold text-ink">DocsDrafter Document Engine</h3>
+                <h3 className="font-display text-base font-semibold text-ink">HRPilot Document Engine</h3>
                 <p className="mt-2 text-xs text-muted leading-relaxed">
                   Autofill candidate and employee details into offer letters, NDAs, and contracts with high-fidelity Word and PDF export.
                 </p>
@@ -157,7 +157,7 @@ export default function Home() {
       {/* Minimal Footer */}
       <footer className="border-t border-line py-8 text-center text-xs text-subtle bg-white">
         <div className="mx-auto max-w-6xl px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 DocsDrafter HRMS. All rights reserved.</p>
+          <p>© 2026 HRPilot HRMS. All rights reserved.</p>
           <div className="flex gap-4">
             <Link href="/careers" className="hover:text-ink transition-colors">
               Careers

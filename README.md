@@ -1,6 +1,6 @@
-# DocsDrafter 2.0
+# HRPilot
 
-DocsDrafter 2.0 is a multi-tenant Human Resource Management System (HRMS) and AI-powered document drafting workspace.
+HRPilot is a multi-tenant Human Resource Management System (HRMS) and AI-powered document drafting workspace.
 
 ## Core Modules
 

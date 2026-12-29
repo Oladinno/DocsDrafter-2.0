@@ -788,7 +788,7 @@ export default function RecruitmentPage() {
                           <div className="mt-1 truncate text-xs text-subtle">{c.email}</div>
                         </button>
 
-                        {/* DocsDrafter Offer Letter Badge / Button */}
+                        {/* HRPilot Offer Letter Badge / Button */}
                         {currentApp.offerDocumentId ? (
                           <div className="mt-3">
                             <Link
@@ -1145,7 +1145,7 @@ export default function RecruitmentPage() {
                 <strong className="text-ink">
                   {offerCandidate.firstName} {offerCandidate.lastName}
                 </strong>{" "}
-                using the DocsDrafter engine.
+                using the HRPilot engine.
               </p>
 
               <form onSubmit={handleGenerateOffer} className="mt-5 space-y-4">

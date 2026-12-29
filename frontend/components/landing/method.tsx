@@ -14,7 +14,7 @@ const phases: Phase[] = [
     icon: PenLine,
     phase: "Phase 01",
     title: "Describe & Schematize",
-    body: "Expose your mandate in natural language. DocsDrafter maps it into placeholder-bound structure — sections, fields and intent — before a single word is drafted.",
+    body: "Expose your mandate in natural language. HRPilot maps it into placeholder-bound structure — sections, fields and intent — before a single word is drafted.",
     footer: "input: brief → outline → v1",
   },
   {
