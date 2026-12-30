@@ -100,6 +100,15 @@ class AIRequest(BaseModel):
     instructions: str = Field(default="", max_length=2000)
     title: str = Field(default="", max_length=255)
     surrounding: str = Field(default="", max_length=6000)
+    # Server-populated context for documents created from an application
+    # template. Clients never send these directly; routes/ai.py loads them from
+    # the document and its template.
+    template_id: str | None = None
+    template_name: str = Field(default="", max_length=255)
+    template_category: str = Field(default="", max_length=160)
+    template_description: str = Field(default="", max_length=2000)
+    template_fields: str = Field(default="", max_length=4000)
+    template_outline: str = Field(default="", max_length=12000)
 
 
 def available_operations() -> list[dict[str, str]]:
@@ -115,8 +124,63 @@ def available_operations() -> list[dict[str, str]]:
     ]
 
 
+def _has_template_context(req: AIRequest) -> bool:
+    return bool(
+        req.template_name
+        or req.template_outline
+        or req.template_fields
+        or req.template_description
+    )
+
+
+def _template_block(req: AIRequest) -> str:
+    if not _has_template_context(req):
+        return ""
+    parts = [
+        "TEMPLATE CONTEXT (the document is based on this application template):"
+    ]
+    if req.template_name:
+        label = req.template_name
+        if req.template_category:
+            label += f" (category: {req.template_category})"
+        parts.append(f"Template: {label}")
+    if req.template_description:
+        parts.append(f"Template description: {req.template_description}")
+    if req.template_fields:
+        parts.append(
+            "Template fields (variables the template was designed to collect):\n"
+            + req.template_fields
+        )
+    if req.template_outline:
+        parts.append(
+            "Template structure / outline:\n" + req.template_outline
+        )
+    if req.operation == "draft":
+        parts.append(
+            "Write the document so it fits this template. Follow the template's "
+            "section order and heading hierarchy, cover every substantive "
+            "section, and keep lists where the template uses lists. Use the "
+            "known details from the brief and existing document content; do not "
+            "invent unverified names, dates, or figures. Do not output literal "
+            "{{...}} placeholder tokens unless the user explicitly asks for a "
+            "blank template."
+        )
+    else:
+        parts.append(
+            "Keep the result consistent with this template's document type, "
+            "tone, terminology and formatting conventions. Preserve any literal "
+            "{{...}} placeholder tokens that appear in the selection."
+        )
+    return "\n\n".join(parts)
+
+
 def _user_message(req: AIRequest) -> str:
     parts: list[str] = []
+    if req.template_name:
+        template_label = req.template_name
+        if req.template_category:
+            template_label += f" ({req.template_category})"
+        parts.append(f"Active template: {template_label}")
     if req.operation == "draft":
         parts.append(f"Brief:\n{req.prompt.strip() or 'A general document'}")
         if req.title:
@@ -132,6 +196,8 @@ def _user_message(req: AIRequest) -> str:
             parts.append(f"Instructions:\n{req.instructions}")
         if req.title:
             parts.append(f"Document title: {req.title}")
+        if req.surrounding:
+            parts.append(f"Document context:\n{req.surrounding}")
     return "\n\n".join(parts) or "Nothing supplied."
 
 
@@ -147,6 +213,9 @@ def run_operation(
     system = (
         f"{BASE_RULES}\n\nOperation: {req.operation}\n\n{PROMPTS[req.operation]}"
     )
+    template_block = _template_block(req)
+    if template_block:
+        system = f"{system}\n\n{template_block}"
     user = _user_message(req)
     schema = _schema()
 

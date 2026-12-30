@@ -47,6 +47,51 @@ def _sentences(text: str, limit: int = 3) -> list[str]:
     return [p.strip() for p in parts if p.strip()][:limit]
 
 
+def _template_sections(system: str) -> list[tuple[int, str]]:
+    """Extract section headings from the template outline in the system prompt."""
+    match = re.search(
+        r"Template structure / outline:\n(.*?)(?:\n\n|\Z)", system, re.DOTALL
+    )
+    if not match:
+        return []
+    sections: list[tuple[int, str]] = []
+    for line in match.group(1).splitlines():
+        heading = re.match(r"^(#{1,6})\s+(.+?)\s*$", line.strip())
+        if not heading:
+            continue
+        level = min(max(len(heading.group(1)), 2), 3)
+        text = heading.group(2).strip()
+        if text:
+            sections.append((level, text))
+    return sections[:8]
+
+
+def _draft_from_template(
+    *, system: str, user: str, title: str, brief: str
+) -> dict[str, Any]:
+    name_match = re.search(r"^Template:\s*(.+?)(?:\s+\(category:.*\))?$", system, re.MULTILINE)
+    template_name = name_match.group(1).strip() if name_match else ""
+    sections = _template_sections(system)
+    content: list[dict[str, Any]] = [
+        _heading(title or template_name or _title_from(brief), 1),
+        _paragraph(
+            f"This draft follows the {template_name or 'selected'} template and "
+            f"was generated for the following brief: {brief}"
+        ),
+    ]
+    if not sections:
+        return {"type": "doc", "content": content}
+    for level, section in sections:
+        content.append(_heading(section, level))
+        content.append(
+            _paragraph(
+                f"{section}: address the facts, requirements and next steps "
+                "relevant to this document."
+            )
+        )
+    return {"type": "doc", "content": content}
+
+
 def build_mock_payload(*, system: str, user: str) -> dict[str, Any]:
     operation = "draft"
     match = re.search(r"Operation:\s*(\w+)", system)
@@ -57,6 +102,10 @@ def build_mock_payload(*, system: str, user: str) -> dict[str, Any]:
         brief = _field(user, "Brief") or "your document"
         title_line = _field(user, "Working title")
         title = title_line or _title_from(brief)
+        if "TEMPLATE CONTEXT" in system:
+            return _draft_from_template(
+                system=system, user=user, title=title, brief=brief
+            )
         return {
             "type": "doc",
             "content": [
