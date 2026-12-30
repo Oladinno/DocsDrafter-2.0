@@ -18,6 +18,7 @@ from app.config import settings
 from app.db import Base, SessionLocal, engine
 from app.routes import (
     ai,
+    assistant,
     auth,
     branding,
     careers,
@@ -207,6 +208,7 @@ def create_app() -> FastAPI:
     app.include_router(templates.router)
     app.include_router(documents.router)
     app.include_router(ai.router)
+    app.include_router(assistant.router)
     app.include_router(exports.router)
     app.include_router(logs.router)
     app.include_router(departments.router)

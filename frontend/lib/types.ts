@@ -69,6 +69,24 @@ export type CompanyOverview = {
   recentDocuments: DocumentSummary[];
 };
 
+export type HRAssistantItem = {
+  label: string;
+  detail?: string | null;
+  href?: string | null;
+};
+
+export type HRAssistantLink = {
+  label: string;
+  href: string;
+};
+
+export type HRAssistantAnswer = {
+  answer: string;
+  items: HRAssistantItem[];
+  links: HRAssistantLink[];
+  intent: string;
+};
+
 export type AuditEvent = {
   id: string;
   actorId: string | null;
