@@ -586,6 +586,9 @@ class ApplicationStageUpdateIn(APIModel):
 
 
 class CandidateOut(CandidateBase):
+    # Public career-portal applicants may enter a single-word name, which is stored
+    # with an empty last_name. Output schemas must not reject those existing rows.
+    last_name: str = Field(default="", max_length=60)
     id: str
     created_at: datetime
     applications: list[ApplicationOut] = Field(default_factory=list)
