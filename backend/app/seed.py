@@ -21,6 +21,7 @@ from app.security import hash_password
 
 DOCX_DIR = Path(__file__).resolve().parent / "builtin_docx"
 IMPORTED_TEMPLATES_FILE = Path(__file__).resolve().parent.parent / "template_import" / "templates_import.json"
+DOCS_TEMPLATES_FILE = Path(__file__).resolve().parent.parent / "template_import" / "docs_templates.json"
 
 
 def _heading(text: str, level: int = 2) -> dict[str, Any]:
@@ -315,6 +316,36 @@ def seed_templates(db: Session) -> int:
                 db.add(
                     Template(
                         id=row["id"],
+                        slug=slug,
+                        name=row.get("name", "Untitled Template"),
+                        description=row.get("description", ""),
+                        category=row.get("category", "General"),
+                        icon=row.get("icon", "file-text"),
+                        is_builtin=True,
+                        owner_id=None,
+                        structure=row.get("structure") or {"type": "doc", "content": []},
+                        fields=row.get("fields") or [],
+                    )
+                )
+                existing_slugs.add(slug)
+                created += 1
+        except Exception:
+            pass
+
+    # 3. Seed built-in templates converted from ALL DOC + POLICIES.
+    if DOCS_TEMPLATES_FILE.exists():
+        try:
+            with open(DOCS_TEMPLATES_FILE, encoding="utf-8") as f:
+                docs_rows = json.load(f)
+            for row in docs_rows:
+                slug = row.get("slug") or re.sub(
+                    r"[^a-z0-9]+", "-", (row.get("name") or "").lower()
+                ).strip("-")
+                if not slug or slug in existing_slugs:
+                    continue
+                db.add(
+                    Template(
+                        id=row.get("id") or None,
                         slug=slug,
                         name=row.get("name", "Untitled Template"),
                         description=row.get("description", ""),
