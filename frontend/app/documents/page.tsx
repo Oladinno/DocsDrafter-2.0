@@ -1,16 +1,24 @@
 "use client";
 
-import { ArrowRight, FileText, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  FileText,
+  LayoutTemplate,
+  Palette,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
 import { AppShell, RequireAuth } from "@/components/app-shell";
-import { TemplateDialog } from "@/components/template-dialog";
 import { Badge, Card, EmptyState, Spinner } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
-import type { Document, DocumentSummary, Template } from "@/lib/types";
+import type { Document, DocumentSummary } from "@/lib/types";
 import { statusMeta } from "@/lib/status";
 
 export default function DocumentsPage() {
@@ -24,18 +32,12 @@ export default function DocumentsPage() {
 function Documents() {
   const router = useRouter();
   const [documents, setDocuments] = React.useState<DocumentSummary[] | null>(null);
-  const [templates, setTemplates] = React.useState<Template[]>([]);
   const [query, setQuery] = React.useState("");
   const [status, setStatus] = React.useState("");
-  const [activeTemplate, setActiveTemplate] = React.useState<Template | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<DocumentSummary | null>(null);
   const [deleting, setDeleting] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    apiGet<Template[]>("/api/templates").then(setTemplates).catch(() => undefined);
-  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -102,6 +104,30 @@ function Documents() {
     { value: "archived", label: "Archived" },
   ];
 
+  const quickStartCards = [
+    {
+      title: "Create a Draft",
+      description: "Create a new document using AI or an existing template.",
+      icon: Sparkles,
+      onClick: () => void newBlank(),
+      disabled: creating,
+    },
+    {
+      title: "Available Templates",
+      description: "Browse and select existing document templates.",
+      icon: LayoutTemplate,
+      onClick: () => router.push("/templates"),
+      disabled: false,
+    },
+    {
+      title: "Create Letterhead",
+      description: "Configure the company's official letterhead and branding.",
+      icon: Palette,
+      onClick: () => router.push("/settings/branding"),
+      disabled: false,
+    },
+  ];
+
   return (
     <AppShell>
       <div className="flex flex-col gap-6">
@@ -126,34 +152,29 @@ function Documents() {
           </div>
         </section>
 
-        {/* Template Quick-Start Cards */}
-        {templates.length > 0 ? (
-          <section aria-label="Quick-start templates" className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            {templates.slice(0, 3).map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                onClick={() => setActiveTemplate(template)}
-                className="flex h-full flex-col justify-between gap-3 rounded-xl border border-line bg-white p-5 text-left shadow-l1 transition-colors hover:border-brand/40"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-lavender text-brand">
-                    <FileText size={17} />
-                  </span>
-                  <ArrowRight size={15} className="text-muted" />
-                </div>
-                <div>
-                  <h2 className="font-display text-[14px] font-semibold text-ink">
-                    {template.name}
-                  </h2>
-                  <p className="mt-1 line-clamp-2 text-[13px] text-muted">
-                    {template.description}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </section>
-        ) : null}
+        {/* Quick-Start Cards */}
+        <section aria-label="Create a document" className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          {quickStartCards.map((card) => (
+            <button
+              key={card.title}
+              type="button"
+              onClick={card.onClick}
+              disabled={card.disabled}
+              className="flex h-full flex-col justify-between gap-3 rounded-xl border border-line bg-white p-5 text-left shadow-l1 transition-colors hover:border-brand/40 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-lavender text-brand">
+                  <card.icon size={17} />
+                </span>
+                <ArrowRight size={15} className="text-muted" />
+              </div>
+              <div>
+                <h2 className="font-display text-[14px] font-semibold text-ink">{card.title}</h2>
+                <p className="mt-1 line-clamp-2 text-[13px] text-muted">{card.description}</p>
+              </div>
+            </button>
+          ))}
+        </section>
 
         {/* Search & Status Filter Tabs */}
         <section className="flex flex-wrap items-center justify-between gap-3">
@@ -305,7 +326,6 @@ function Documents() {
         )}
       </div>
 
-      <TemplateDialog template={activeTemplate} onClose={() => setActiveTemplate(null)} />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
