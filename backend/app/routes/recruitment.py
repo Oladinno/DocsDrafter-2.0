@@ -795,8 +795,11 @@ def convert_to_employee(
     db.flush()
     app.converted_employee_id = emp.id
 
-    from app.models import OnboardingChecklist, OnboardingTask
-    from app.routes.onboarding import DEFAULT_ONBOARDING_TASKS
+    from app.models import Company, OnboardingChecklist, OnboardingTask
+    from app.routes.onboarding import (
+        DEFAULT_ONBOARDING_TASKS,
+        _assign_company_defaults,
+    )
 
     checklist = OnboardingChecklist(
         company_id=cand.company_id,
@@ -816,6 +819,10 @@ def convert_to_employee(
                 requires_document=req_doc,
             )
         )
+
+    company_row = db.get(Company, cand.company_id)
+    if company_row is not None:
+        _assign_company_defaults(db, company_row, emp, user.id, checklist.id)
 
     record_audit(db, actor_id=user.id, company_id=cand.company_id, action="candidate.converted_to_employee", entity_type="employee", entity_id=emp.id)
     db.commit()

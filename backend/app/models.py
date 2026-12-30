@@ -922,6 +922,9 @@ class OnboardingTask(Base):
     document_file_id: Mapped[str | None] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True
     )
+    policy_assignment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("policy_assignments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     review_status: Mapped[str] = mapped_column(
         String(30), default="pending"
     )  # pending | approved | rejected
@@ -956,6 +959,81 @@ class EmployeeInvitation(Base):
     accepted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    created_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ============================================================================
+# Handbook & Policy assignments (E3)
+# ============================================================================
+
+
+class PolicyAssignment(Base):
+    """A handbook/policy document assigned to an employee for acknowledgement.
+
+    Source is exactly one of a template (version-snapshotted) or an uploaded
+    file (version-counter snapshotted). ``source_key`` makes assignment
+    idempotent per source+version.
+    """
+
+    __tablename__ = "policy_assignments"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id", "employee_id", "source_key",
+            name="uq_policy_assignment_company_employee_source",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    employee_id: Mapped[str] = mapped_column(
+        ForeignKey("employees.id", ondelete="CASCADE"), index=True
+    )
+    template_id: Mapped[str | None] = mapped_column(
+        ForeignKey("templates.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    uploaded_file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    source_key: Mapped[str] = mapped_column(String(120), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="policy", index=True)  # policy | handbook
+    title_snapshot: Mapped[str] = mapped_column(String(255), default="")
+    category_snapshot: Mapped[str] = mapped_column(String(60), default="")
+    template_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    file_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="assigned", index=True)  # assigned | acknowledged | superseded
+    assigned_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acknowledged_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CompanyPolicyDefault(Base):
+    """Curated per-company default policy/handbook set auto-assigned at onboarding start."""
+
+    __tablename__ = "company_policy_defaults"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    template_id: Mapped[str | None] = mapped_column(
+        ForeignKey("templates.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    uploaded_file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("uploaded_files.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), default="policy", index=True)  # policy | handbook
     created_by_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

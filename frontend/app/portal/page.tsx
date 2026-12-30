@@ -55,8 +55,16 @@ export default function PortalHomePage() {
   );
 }
 
+interface PortalPolicy {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+}
+
 function PortalHome() {
   const [data, setData] = React.useState<EssDashboard | null>(null);
+  const [policies, setPolicies] = React.useState<PortalPolicy[]>([]);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -70,11 +78,19 @@ function PortalHome() {
           setError(err instanceof Error ? err.message : "Failed to load your portal");
         }
       }
+      try {
+        const pol = await apiGet<PortalPolicy[]>("/api/onboarding/policies");
+        if (!cancelled) setPolicies(Array.isArray(pol) ? pol : []);
+      } catch {
+        if (!cancelled) setPolicies([]);
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const pendingPolicies = policies.filter((p) => p.status === "assigned");
 
   if (!data && !error) {
     return (
@@ -208,6 +224,41 @@ function PortalHome() {
               ) : null}
             </Card>
           </div>
+
+          <Card className="space-y-3 p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-medium text-ink">Handbook &amp; Policies</h2>
+              <Link href="/onboarding" className="text-xs font-medium text-brand hover:underline">
+                Open onboarding
+              </Link>
+            </div>
+            {pendingPolicies.length === 0 ? (
+              <p className="text-sm text-muted">
+                {policies.length > 0
+                  ? "All assigned handbook/policies acknowledged. Thank you."
+                  : "No handbook or policies assigned to you yet."}
+              </p>
+            ) : (
+              <>
+                <p className="text-[13px] text-muted">
+                  {pendingPolicies.length} pending acknowledgement
+                </p>
+                <div className="divide-y divide-line rounded-lg border border-line">
+                  {pendingPolicies.slice(0, 5).map((p) => (
+                    <div key={p.id} className="flex items-center justify-between p-3 text-sm">
+                      <span className="text-ink">
+                        {p.title}{" "}
+                        <Badge className="bg-canvas text-muted">
+                          {p.kind === "handbook" ? "Handbook" : "Policy"}
+                        </Badge>
+                      </span>
+                      <Badge className="bg-amber-100 text-amber-800">{p.status}</Badge>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </Card>
 
           <Card className="space-y-3 p-5">
             <h2 className="font-display text-lg font-medium text-ink">
