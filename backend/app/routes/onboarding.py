@@ -7,7 +7,7 @@ import secrets
 from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,15 +15,20 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user, require_csrf
 from app.models import (
+    CompanyMembership,
     Employee,
     EmployeeInvitation,
     Notification,
     OnboardingChecklist,
     OnboardingTask,
+    UploadedFile,
+    UploadedFileVersion,
     User,
     utcnow,
 )
 from app.security import hash_password
+from app.services.file_validation import validate_upload
+from app.services.storage import get_storage
 from app.tenancy import (
     DIRECTORY_READ_ROLES,
     HR_WRITE_ROLES,
@@ -187,6 +192,15 @@ def update_task(
     company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES)
     task = db.get(OnboardingTask, task_id)
     same_company(task, company.id, "OnboardingTask")
+    if user.role not in HR_WRITE_ROLES:
+        checklist = db.get(OnboardingChecklist, task.checklist_id)
+        emp = db.get(Employee, checklist.employee_id) if checklist else None
+        if emp is None or emp.user_id != user.id:
+            raise HTTPException(
+                status_code=403, detail="You can only update your own onboarding tasks"
+            )
+        if task.assignee_role == "hr":
+            raise HTTPException(status_code=403, detail="This task is assigned to HR")
 
     if payload.status is not None:
         if payload.status not in {"pending", "in_progress", "completed"}:
@@ -213,6 +227,76 @@ def update_task(
         "review_status": task.review_status,
         "completed_at": task.completed_at,
     }
+
+
+@router.post("/tasks/{task_id}/document", dependencies=[Depends(require_csrf)])
+async def upload_task_document(
+    task_id: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES)
+    task = db.get(OnboardingTask, task_id)
+    same_company(task, company.id, "OnboardingTask")
+    checklist = db.get(OnboardingChecklist, task.checklist_id)
+    emp = db.get(Employee, checklist.employee_id) if checklist else None
+    is_hr = user.role in HR_WRITE_ROLES
+    owns = emp is not None and emp.user_id == user.id
+    if not is_hr and not owns:
+        raise HTTPException(
+            status_code=403, detail="You can only upload documents for your own onboarding tasks"
+        )
+    if task.assignee_role == "hr" and not is_hr:
+        raise HTTPException(status_code=403, detail="This task is assigned to HR")
+
+    data = await file.read()
+    safe_name, ext, mime = validate_upload(data, file.filename, file.content_type)
+    storage = get_storage()
+    stored = storage.upload(data, filename=safe_name, content_type=mime)
+    rec = UploadedFile(
+        company_id=company.id,
+        employee_id=emp.id if emp else None,
+        category_slug="general",
+        title=safe_name,
+        original_filename=safe_name,
+        mime_type=mime,
+        extension=ext,
+        size_bytes=stored.size,
+        storage_backend=storage.name,
+        storage_key=stored.key,
+        storage_url=stored.url,
+        access_level="employee",
+        uploaded_by_id=user.id,
+        version_counter=1,
+    )
+    db.add(rec)
+    db.flush()
+    db.add(
+        UploadedFileVersion(
+            file_id=rec.id,
+            version_number=1,
+            original_filename=safe_name,
+            mime_type=mime,
+            size_bytes=stored.size,
+            storage_backend=storage.name,
+            storage_key=stored.key,
+            storage_url=stored.url,
+            uploaded_by_id=user.id,
+            note="Onboarding document",
+        )
+    )
+    task.document_file_id = rec.id
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="onboarding.document_uploaded",
+        entity_type="onboarding_task",
+        entity_id=task.id,
+    )
+    db.commit()
+    return {"id": rec.id, "task_id": task.id, "title": rec.title}
 
 
 @router.post("/{checklist_id}/complete", dependencies=[Depends(require_csrf)])
@@ -327,6 +411,14 @@ def activate_employee_account(
     )
     db.add(new_user)
     db.flush()
+    db.add(
+        CompanyMembership(
+            user_id=new_user.id,
+            company_id=inv.company_id,
+            role="employee",
+            is_active=True,
+        )
+    )
 
     emp.user_id = new_user.id
     inv.status = "accepted"

@@ -122,6 +122,24 @@ export function AppShell({
     if (user.company?.status === "suspended" && pathname !== "/suspended") {
       router.replace("/suspended");
     }
+    if (user.role === "employee") {
+      const hrOnlyPrefixes = [
+        "/dashboard",
+        "/employees",
+        "/recruitment",
+        "/documents",
+        "/templates",
+        "/reports",
+        "/company",
+        "/settings",
+      ];
+      const isHrPage = hrOnlyPrefixes.some(
+        (prefix) => pathname === prefix || pathname?.startsWith(`${prefix}/`),
+      );
+      if (isHrPage) {
+        router.replace("/portal");
+      }
+    }
   }, [loading, user, pathname, router]);
 
   const company = user?.company;
@@ -146,7 +164,20 @@ export function AppShell({
             ],
           },
         ]
-      : [
+      : role === "employee"
+        ? [
+            {
+              label: "Staff Portal",
+              items: [
+                { href: "/portal", label: "Home", icon: LayoutDashboard },
+                { href: "/profile", label: "Profile", icon: UserIcon },
+                { href: "/leave", label: "Leave", icon: Calendar },
+                { href: "/onboarding", label: "Onboarding", icon: ClipboardCheck },
+                { href: "/repository", label: "Documents", icon: FolderOpen },
+              ],
+            },
+          ]
+        : [
           {
             label: "Workspace",
             items: [{ href: "/dashboard", label: "Home", icon: LayoutDashboard }],

@@ -367,3 +367,39 @@ def reject_request(
     )
     db.commit()
     return {"id": req.id, "status": req.status}
+
+
+@router.post("/requests/{request_id}/cancel", dependencies=[Depends(require_csrf)])
+def cancel_request(
+    request_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES)
+    req = db.get(LeaveRequest, request_id)
+    same_company(req, company.id, "LeaveRequest")
+    if user.role not in APPROVER_ROLES:
+        emp = db.scalar(
+            select(Employee).where(Employee.company_id == company.id, Employee.user_id == user.id)
+        )
+        if emp is None or req.employee_id != emp.id:
+            raise HTTPException(
+                status_code=403, detail="You can only cancel your own leave requests"
+            )
+    if req.status != "pending":
+        raise HTTPException(status_code=400, detail="Only pending requests can be cancelled")
+
+    lt = db.get(LeaveType, req.leave_type_id)
+    bal = _get_or_create_balance(db, company.id, req.employee_id, lt, req.start_date.year)
+    bal.pending_days = max(0, bal.pending_days - req.days_requested)
+    req.status = "cancelled"
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="leave.cancelled",
+        entity_type="leave_request",
+        entity_id=req.id,
+    )
+    db.commit()
+    return {"id": req.id, "status": req.status}

@@ -77,6 +77,7 @@ class FileUpdateIn(BaseModel):
     category_slug: str | None = None
     access_level: str | None = Field(default=None, pattern="^(company|department|restricted|employee)$")
     is_archived: bool | None = None
+    is_deleted: bool | None = None
 
 
 class PermissionItemIn(BaseModel):
@@ -157,6 +158,7 @@ def _file_out(f: UploadedFile) -> dict[str, Any]:
         "uploaded_by_id": f.uploaded_by_id,
         "version_counter": f.version_counter,
         "is_archived": f.is_archived,
+        "is_deleted": f.deleted_at is not None,
         "created_at": f.created_at,
         "updated_at": f.updated_at,
     }
@@ -333,6 +335,7 @@ def list_files(
     category_slug: str | None = Query(default=None),
     employee_id: str | None = Query(default=None),
     is_archived: bool = Query(default=False),
+    include_deleted: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
@@ -341,9 +344,10 @@ def list_files(
     company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES, service="documents")
     stmt = select(UploadedFile).where(
         UploadedFile.company_id == company.id,
-        UploadedFile.deleted_at.is_(None),
         UploadedFile.is_archived == is_archived,
     )
+    if not include_deleted:
+        stmt = stmt.where(UploadedFile.deleted_at.is_(None))
     if folder_id is not None:
         stmt = stmt.where(UploadedFile.folder_id == (folder_id or None))
     if category_slug:
@@ -367,6 +371,7 @@ async def upload_files(
     candidate_id: str | None = Form(default=None),
     category_slug: str = Form(default="general"),
     access_level: str = Form(default="company"),
+    title: str | None = Form(default=None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
@@ -391,7 +396,7 @@ async def upload_files(
             employee_id=employee_id or None,
             candidate_id=candidate_id or None,
             category_slug=category_slug,
-            title=safe_name,
+            title=(title.strip() if title and title.strip() else safe_name)[:255],
             original_filename=safe_name,
             mime_type=mime,
             extension=ext,
@@ -453,6 +458,18 @@ def update_file(
     data = payload.model_dump(exclude_unset=True)
     if data.get("folder_id"):
         same_company(db.get(DocumentFolder, data["folder_id"]), company.id, "Folder")
+    if "is_deleted" in data:
+        is_deleted = data.pop("is_deleted")
+        if is_deleted is not None:
+            rec.deleted_at = utcnow() if is_deleted else None
+            record_audit(
+                db,
+                actor_id=user.id,
+                company_id=company.id,
+                action="file.deleted" if is_deleted else "file.restored",
+                entity_type="uploaded_file",
+                entity_id=rec.id,
+            )
     for k, v in data.items():
         setattr(rec, k, v)
     db.commit()

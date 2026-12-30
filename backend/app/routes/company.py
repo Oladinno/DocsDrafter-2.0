@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_session, get_current_user, require_csrf
-from app.models import AuthSession, Company, Document, Employee, JobPosting, User
+from app.models import AuthSession, Company, CompanyMembership, Document, Employee, JobPosting, User
 from app.routes.documents import _summary, _version_counts
 from app.schemas import (
     CompanyOut,
@@ -209,6 +209,14 @@ def create_user(
     )
     db.add(member)
     db.flush()
+    db.add(
+        CompanyMembership(
+            user_id=member.id,
+            company_id=company.id,
+            role=payload.role,
+            is_active=True,
+        )
+    )
     record_audit(
         db,
         actor_id=user.id,
@@ -238,12 +246,20 @@ def update_user(
     if member is None or member.company_id != company.id:
         raise HTTPException(status_code=404, detail="User not found")
     data = payload.model_dump(exclude_unset=True)
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.user_id == member.id,
+            CompanyMembership.company_id == company.id,
+        )
+    )
     if data.get("role") is not None:
         if data["role"] not in ASSIGNABLE_ROLES:
             raise HTTPException(status_code=422, detail="That role cannot be assigned")
         if data["role"] == "company_admin" and user.role != "company_admin":
             raise HTTPException(status_code=403, detail="Only a company admin can assign the company_admin role")
         member.role = data["role"]
+        if membership is not None:
+            membership.role = data["role"]
     if data.get("is_active") is False:
         if member.id == user.id:
             raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
@@ -258,6 +274,8 @@ def update_user(
         )
     elif data.get("is_active") is True:
         member.is_active = True
+    if membership is not None and "is_active" in data and data["is_active"] is not None:
+        membership.is_active = bool(data["is_active"])
     db.commit()
     db.refresh(member)
     return UserOut.model_validate(user_payload(member))

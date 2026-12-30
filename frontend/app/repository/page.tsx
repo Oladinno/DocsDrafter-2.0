@@ -55,7 +55,7 @@ interface VersionItem {
   id: string;
   version_number: number;
   original_filename: string;
-  file_size: number;
+  size_bytes: number;
   created_at: string;
 }
 
@@ -120,8 +120,10 @@ function RepositoryView() {
   const [versionsFile, setVersionsFile] = React.useState<FileItem | null>(null);
   const [versions, setVersions] = React.useState<VersionItem[]>([]);
   const [versionsLoading, setVersionsLoading] = React.useState(false);
-  const [shareModalUrl, setShareModalUrl] = React.useState<string | null>(null);
-  const [copiedShare, setCopiedShare] = React.useState(false);
+  const [shareTarget, setShareTarget] = React.useState<FileItem | null>(null);
+  const [shareUsers, setShareUsers] = React.useState<{ id: string; name: string; email: string }[]>([]);
+  const [shareUserId, setShareUserId] = React.useState("");
+  const [sharing, setSharing] = React.useState(false);
   const [showCategoryModal, setShowCategoryModal] = React.useState(false);
   const [categoryName, setCategoryName] = React.useState("");
   const [showUploadModal, setShowUploadModal] = React.useState(false);
@@ -140,19 +142,23 @@ function RepositoryView() {
   const loadData = React.useCallback(async () => {
     try {
       setLoading(true);
+      const cats = await api.get<CategoryItem[]>("/api/repository/categories").catch(() => []);
+      const catList = Array.isArray(cats) ? cats : [];
+      setCategories(catList);
       const params = new URLSearchParams();
       if (selectedFolder !== "all") params.set("folder_id", selectedFolder);
-      if (selectedCategory !== "all") params.set("category_id", selectedCategory);
+      if (selectedCategory !== "all") {
+        const slug = catList.find((c) => c.id === selectedCategory)?.slug;
+        if (slug) params.set("category_slug", slug);
+      }
       if (showTrash) params.set("include_deleted", "true");
 
-      const [cats, flds, fls] = await Promise.all([
-        api.get<CategoryItem[]>("/api/repository/categories").catch(() => []),
+      const [flds, fls] = await Promise.all([
         api.get<FolderItem[]>("/api/repository/folders").catch(() => []),
         api
           .get<{ items?: FileItem[] } | FileItem[]>(`/api/repository/files?${params.toString()}`)
           .catch(() => []),
       ]);
-      setCategories(Array.isArray(cats) ? cats : []);
       setFolders(Array.isArray(flds) ? flds : []);
       setFiles(Array.isArray(fls) ? fls : fls?.items || []);
     } catch (err: any) {
@@ -246,9 +252,12 @@ function RepositoryView() {
       setUploading(true);
       const fd = new FormData();
       fd.append("files", uploadFile);
-      fd.append("title", uploadTitle.trim() || uploadFile.name);
+      if (uploadTitle.trim()) fd.append("title", uploadTitle.trim());
       if (selectedFolder !== "all") fd.append("folder_id", selectedFolder);
-      if (selectedCategory !== "all") fd.append("category_id", selectedCategory);
+      if (selectedCategory !== "all") {
+        const slug = categories.find((c) => c.id === selectedCategory)?.slug;
+        if (slug) fd.append("category_slug", slug);
+      }
 
       const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
       const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
@@ -322,23 +331,40 @@ function RepositoryView() {
   };
 
   const handleShareFile = async (f: FileItem) => {
+    setShareTarget(f);
+    setShareUserId("");
+    setShareUsers([]);
     try {
-      const res = await api.post<{ share_url?: string; token?: string }>(
-        `/api/repository/files/${f.id}/share`,
-        {},
+      const users = await api.get<{ id: string; name: string; email: string }[]>(
+        "/api/company/users",
       );
-      const url = res.share_url
-        ? `${window.location.origin}${res.share_url}`
-        : res.token || "Share link created";
-      setShareModalUrl(url);
-      setCopiedShare(false);
-      if (typeof navigator !== "undefined" && navigator.clipboard) {
-        await navigator.clipboard.writeText(url).catch(() => undefined);
-        setCopiedShare(true);
-      }
-      setBanner({ type: "ok", text: "Share link created and copied to clipboard." });
+      const list = Array.isArray(users) ? users : [];
+      setShareUsers(list);
+      if (list.length > 0) setShareUserId(list[0].id);
     } catch (err: any) {
-      setBanner({ type: "error", text: err.message || "Failed to create share link" });
+      setShareTarget(null);
+      setBanner({ type: "error", text: err.message || "Could not load users to share with" });
+    }
+  };
+
+  const confirmShare = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shareTarget || !shareUserId) return;
+    setSharing(true);
+    try {
+      await api.post(`/api/repository/files/${shareTarget.id}/share`, {
+        shared_with_user_id: shareUserId,
+      });
+      const target = shareUsers.find((u) => u.id === shareUserId);
+      setBanner({
+        type: "ok",
+        text: `"${shareTarget.title}" shared with ${target?.name || "user"}.`,
+      });
+      setShareTarget(null);
+    } catch (err: any) {
+      setBanner({ type: "error", text: err.message || "Failed to share file" });
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -402,9 +428,9 @@ function RepositoryView() {
     try {
       await api(`/api/repository/files/${permFile.id}/permissions`, {
         method: "PUT",
-        body: JSON.stringify({
-          permissions: [{ role: permRole, can_view: permCanView }],
-        }),
+        body: JSON.stringify([
+          { role: permRole, can_view: permCanView, can_download: permCanView },
+        ]),
       });
       setPermFile(null);
       setBanner({ type: "ok", text: "Permissions updated." });
@@ -954,7 +980,7 @@ function RepositoryView() {
                     v{v.version_number} · {v.original_filename}
                   </div>
                   <div className="text-xs text-muted">
-                    {(v.file_size / 1024).toFixed(1)} KB ·{" "}
+                    {(v.size_bytes / 1024).toFixed(1)} KB ·{" "}
                     {new Date(v.created_at).toLocaleString()}
                   </div>
                 </div>
@@ -1023,32 +1049,36 @@ function RepositoryView() {
       </Dialog>
 
       <Dialog
-        open={Boolean(shareModalUrl)}
-        onClose={() => setShareModalUrl(null)}
-        title="Share Link"
+        open={Boolean(shareTarget)}
+        onClose={() => setShareTarget(null)}
+        title="Share File"
+        description={shareTarget ? shareTarget.title : undefined}
       >
-        {shareModalUrl ? (
-          <div className="space-y-3">
-            <div className="rounded-lg border border-line bg-canvas p-3 font-mono text-xs break-all text-ink">
-              {shareModalUrl}
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  void navigator.clipboard.writeText(shareModalUrl);
-                  setCopiedShare(true);
-                }}
-              >
-                {copiedShare ? "Copied!" : "Copy link"}
-              </Button>
-              <Button type="button" variant="primary" onClick={() => setShareModalUrl(null)}>
-                Done
-              </Button>
-            </div>
+        <form onSubmit={confirmShare} className="space-y-3">
+          <Field label="Share with">
+            <select
+              required
+              value={shareUserId}
+              onChange={(e) => setShareUserId(e.target.value)}
+              className="h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink"
+            >
+              {shareUsers.length === 0 ? <option value="">No users available</option> : null}
+              {shareUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name} ({u.email})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setShareTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={sharing || !shareUserId}>
+              {sharing ? "Sharing…" : "Share"}
+            </Button>
           </div>
-        ) : null}
+        </form>
       </Dialog>
     </AppShell>
   );

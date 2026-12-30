@@ -138,8 +138,7 @@ function OnboardingWorkspace() {
       const { csrfToken: csrf } = (await csrfRes.json()) as { csrfToken: string };
       const fd = new FormData();
       fd.append("file", file);
-      fd.append("category", "onboarding");
-      const res = await fetch("/api/repository/files/upload", {
+      const res = await fetch(`/api/onboarding/tasks/${taskId}/document`, {
         method: "POST",
         credentials: "include",
         headers: { "X-CSRF-Token": csrf },
@@ -149,9 +148,7 @@ function OnboardingWorkspace() {
         const body = await res.json().catch(() => ({ detail: "Upload failed" }));
         throw new Error(body.detail || "Upload failed");
       }
-      const uploaded = (await res.json()) as { id: string };
       await apiPatch(`/api/onboarding/tasks/${taskId}`, {
-        document_file_id: uploaded.id,
         status: "completed",
       });
       setNotice("Document uploaded and task marked completed.");
@@ -167,10 +164,10 @@ function OnboardingWorkspace() {
     setError(null);
     setNotice(null);
     try {
-      const res = await apiPost<{ token: string }>("/api/onboarding/invitations", {
+      const res = await apiPost<{ activation_token: string }>("/api/onboarding/invitations", {
         employee_id: employeeId,
       });
-      setInviteInfo({ email: email || employeeId, token: res.token });
+      setInviteInfo({ email: email || employeeId, token: res.activation_token });
       setCopiedInvite(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create activation invite");
@@ -372,8 +369,8 @@ function OnboardingWorkspace() {
               <div className="text-muted">Employee: {inviteInfo.email}</div>
               <div className="mt-1 font-mono text-ink">
                 {typeof window !== "undefined"
-                  ? `${window.location.origin}/activate?token=${inviteInfo.token}`
-                  : `/activate?token=${inviteInfo.token}`}
+                  ? `${window.location.origin}/portal/activate?token=${inviteInfo.token}`
+                  : `/portal/activate?token=${inviteInfo.token}`}
               </div>
             </div>
             <div className="flex justify-end gap-2">
@@ -381,7 +378,7 @@ function OnboardingWorkspace() {
                 type="button"
                 variant="secondary"
                 onClick={() => {
-                  const url = `${window.location.origin}/activate?token=${inviteInfo.token}`;
+                  const url = `${window.location.origin}/portal/activate?token=${inviteInfo.token}`;
                   void navigator.clipboard.writeText(url);
                   setCopiedInvite(true);
                 }}

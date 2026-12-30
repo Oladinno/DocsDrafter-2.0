@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.deps import get_current_session, get_current_user, require_csrf
-from app.models import AuthSession, Company, User
+from app.models import AuthSession, Company, PasswordResetToken, User
 from app.schemas import CsrfOut, LoginIn, RegisterIn, SwitchCompanyIn, UserOut
 from app.security import (
     create_signed_token,
@@ -20,6 +20,7 @@ from app.security import (
     hash_token,
     verify_password,
 )
+from app.services.email import send_email
 from app.tenancy import (
     record_audit,
     resolve_active_company_id,
@@ -221,6 +222,11 @@ class _ForgotPasswordIn(BaseModel):
     email: str = Field(min_length=3, max_length=254)
 
 
+class _ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=16, max_length=255)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 @router.patch("/me", response_model=UserOut)
 def update_me(
     payload: _ProfileUpdateIn,
@@ -243,7 +249,94 @@ def forgot_password(
     payload: _ForgotPasswordIn,
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
-    _ = db.scalar(select(User).where(User.email == payload.email.strip().lower()))
-    return {
+    email = payload.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    response = {
         "message": "If an account exists for that email, password reset instructions have been sent."
     }
+    if user is None or not user.is_active:
+        return response
+
+    now = datetime.now(timezone.utc)
+    for old in db.scalars(
+        select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+    ).all():
+        db.delete(old)
+    raw_token = generate_token()
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=hash_token(raw_token),
+            expires_at=now + timedelta(minutes=settings.password_reset_ttl_minutes),
+        )
+    )
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=user.company_id,
+        action="auth.password_reset_requested",
+        entity_type="user",
+        entity_id=user.id,
+    )
+    db.commit()
+
+    reset_url = f"{settings.frontend_base_url.rstrip('/')}/reset-password?token={raw_token}"
+    sent = send_email(
+        to=user.email,
+        subject="Reset your HRPilot password",
+        body=(
+            "Use this link to set a new password. "
+            f"The link expires in {settings.password_reset_ttl_minutes} minutes.\n\n"
+            f"{reset_url}\n\n"
+            "If you did not ask for this, ignore this email."
+        ),
+    )
+    # In local development without SMTP, return the link so the flow can be tested.
+    if not sent and not settings.is_production:
+        response["reset_url"] = reset_url
+    return response
+
+
+@router.post("/reset-password")
+def reset_password(
+    payload: _ResetPasswordIn,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    token_hash = hash_token(payload.token.strip())
+    record = db.scalar(
+        select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+    )
+    if record is None or record.used_at is not None:
+        raise HTTPException(
+            status_code=400, detail="This reset link is invalid or has already been used"
+        )
+    now = datetime.now(timezone.utc)
+    expires_at = record.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= now:
+        raise HTTPException(status_code=400, detail="This reset link has expired")
+
+    user = db.get(User, record.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="This reset link is invalid")
+
+    user.password_hash = hash_password(payload.new_password)
+    record.used_at = now
+    for old_session in db.scalars(
+        select(AuthSession).where(AuthSession.user_id == user.id)
+    ).all():
+        db.delete(old_session)
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=user.company_id,
+        action="auth.password_reset",
+        entity_type="user",
+        entity_id=user.id,
+    )
+    db.commit()
+    return {"message": "Password updated. You can sign in now."}

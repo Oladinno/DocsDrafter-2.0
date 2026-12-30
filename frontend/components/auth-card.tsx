@@ -7,6 +7,7 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import { apiPost } from "@/lib/api";
 import { homePath, useAuth } from "@/lib/auth";
 
 export function AuthCard({
@@ -29,6 +30,7 @@ export function AuthCard({
   // Password-reset flow
   const [resetOpen, setResetOpen] = React.useState(false);
   const [resetSent, setResetSent] = React.useState(false);
+  const [resetLink, setResetLink] = React.useState<string | null>(null);
   const [resetBusy, setResetBusy] = React.useState(false);
 
   const emailRef = React.useRef<HTMLInputElement | null>(null);
@@ -82,16 +84,13 @@ export function AuthCard({
     }
     setResetBusy(true);
     setError(null);
+    setResetLink(null);
     try {
-      const res = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { detail?: string };
-        throw new Error(body.detail || "Could not submit the reset request");
-      }
+      const res = await apiPost<{ message: string; reset_url?: string }>(
+        "/api/auth/forgot-password",
+        { email: email.trim() },
+      );
+      setResetLink(res.reset_url || null);
       setResetSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit password reset request.");
@@ -255,6 +254,7 @@ export function AuthCard({
                 onClick={() => {
                   setResetOpen(true);
                   setResetSent(false);
+                  setResetLink(null);
                   setError(null);
                 }}
                 className="text-[12.5px] font-medium text-brand hover:underline"
@@ -305,13 +305,23 @@ export function AuthCard({
                 exists, instructions arrive shortly.
               </p>
               {resetSent ? (
-                <p
-                  role="status"
-                  className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800"
-                >
-                  If that email has an account, reset instructions are on the way.
-                  Check your inbox (and spam folder).
-                </p>
+                <div className="mt-4 space-y-3">
+                  <p
+                    role="status"
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800"
+                  >
+                    If that email has an account, reset instructions are on the way.
+                    Check your inbox (and spam folder).
+                  </p>
+                  {resetLink ? (
+                    <p className="text-[12.5px] text-muted">
+                      Email is not configured here, so use this link directly:{" "}
+                      <a href={resetLink} className="font-medium break-all text-brand hover:underline">
+                        Set a new password
+                      </a>
+                    </p>
+                  ) : null}
+                </div>
               ) : (
                 <form
                   className="mt-4 space-y-3"

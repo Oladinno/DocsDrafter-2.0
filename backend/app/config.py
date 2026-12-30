@@ -44,6 +44,16 @@ class Settings(BaseSettings):
     superadmin_email: str | None = None
     superadmin_password: str | None = None
 
+    # Email / password reset ------------------------------------------------
+    frontend_base_url: str = "http://localhost:3000"
+    password_reset_ttl_minutes: int = 60
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str = "no-reply@hrpilot.app"
+    smtp_use_tls: bool = True
+
     # AI --------------------------------------------------------------------
     ai_provider: str = "openai"  # "openai" (any compatible endpoint) | "mock"
     ai_api_key: str | None = None

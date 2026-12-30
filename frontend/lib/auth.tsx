@@ -35,6 +35,7 @@ export function homePath(user: User): string {
   if (user.accountType === "owner" && !user.company) return "/workspace/empty";
   if (user.company?.status === "suspended") return "/suspended";
   if (user.company?.status === "pending") return "/pending";
+  if (user.role === "employee") return "/portal";
   return "/dashboard";
 }
 

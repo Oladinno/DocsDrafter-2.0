@@ -192,6 +192,18 @@ function LeaveWorkspace() {
     }
   }
 
+  async function cancelRequest(id: string) {
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPost(`/api/leave/requests/${id}/cancel`);
+      setNotice("Leave request cancelled.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not cancel leave request");
+    }
+  }
+
   async function confirmReject(e: React.FormEvent) {
     e.preventDefault();
     if (!rejectTarget) return;
@@ -469,6 +481,14 @@ function LeaveWorkspace() {
                           Reject
                         </Button>
                       </div>
+                    ) : !canApprove && r.status === "pending" ? (
+                      <Button
+                        size="compact"
+                        variant="secondary"
+                        onClick={() => void cancelRequest(r.id)}
+                      >
+                        Cancel request
+                      </Button>
                     ) : null}
                   </div>
                 ))}
