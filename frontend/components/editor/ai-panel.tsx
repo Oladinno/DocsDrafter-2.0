@@ -4,7 +4,7 @@
  * choose to apply or discard them - the user always decides. */
 
 import type { Editor } from "@tiptap/react";
-import { Loader2, Sparkles } from "lucide-react";
+import { LayoutTemplate, Loader2, Sparkles } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
@@ -81,12 +81,14 @@ async function pollJob(id: string): Promise<Job> {
 
 export function AiPanel({
   documentId,
+  templateId,
   title,
   selection,
   editor,
   onApplied,
 }: {
   documentId: string;
+  templateId?: string | null;
   title: string;
   selection: string;
   editor: Editor | null;
@@ -100,6 +102,33 @@ export function AiPanel({
   const [preview, setPreview] = React.useState<Job | null>(null);
   const [aiStatus, setAiStatus] = React.useState<{ provider?: string; configured?: boolean } | null>(null);
   const [availableOps, setAvailableOps] = React.useState<Operation[]>(ALL_OPERATIONS);
+  const [templateInfo, setTemplateInfo] = React.useState<{
+    id: string;
+    name: string;
+    category?: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!templateId) return;
+    let cancelled = false;
+    apiGet<{ name?: string; category?: string }>(`/api/templates/${templateId}`)
+      .then((template) => {
+        if (!cancelled && template.name) {
+          setTemplateInfo({
+            id: templateId,
+            name: template.name,
+            category: template.category,
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [templateId]);
+
+  const activeTemplate =
+    templateInfo && templateInfo.id === templateId ? templateInfo : null;
 
   React.useEffect(() => {
     apiGet<{ provider?: string; configured?: boolean }>("/api/ai/status")
@@ -213,6 +242,16 @@ export function AiPanel({
           );
         })}
       </div>
+
+      {activeTemplate ? (
+        <div className="mb-3 flex items-center gap-1.5 rounded-md border border-line bg-canvas px-2 py-1.5 text-[11.5px] text-muted">
+          <LayoutTemplate size={12} className="shrink-0 text-brand" />
+          <span className="truncate">
+            Using template:{" "}
+            <span className="font-medium text-ink">{activeTemplate.name}</span>
+          </span>
+        </div>
+      ) : null}
 
       <p className="mb-3 text-[12.5px] leading-5 text-muted">{meta.hint}</p>
 

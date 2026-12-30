@@ -407,6 +407,7 @@ function DocumentWorkspace() {
               {tab === "ai" ? (
                 <AiPanel
                   documentId={doc.id}
+                  templateId={doc.templateId}
                   title={doc.title}
                   selection={selection}
                   editor={editor}
