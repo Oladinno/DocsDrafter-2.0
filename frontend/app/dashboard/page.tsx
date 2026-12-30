@@ -12,16 +12,15 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import * as React from "react";
 
 import { AppShell, RequireAuth } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Spinner } from "@/components/ui/card";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { statusMeta } from "@/lib/status";
-import type { CompanyOverview, Document, DocumentSummary } from "@/lib/types";
+import type { CompanyOverview, DocumentSummary } from "@/lib/types";
 
 export default function DashboardPage() {
   return (
@@ -33,13 +32,10 @@ export default function DashboardPage() {
 
 function Home() {
   const { user } = useAuth();
-  const router = useRouter();
   const [overview, setOverview] = React.useState<CompanyOverview | null>(null);
   const [pendingLeaveCount, setPendingLeaveCount] = React.useState<number | null>(null);
   const [onboardingCount, setOnboardingCount] = React.useState<number | null>(null);
   const [docFilter, setDocFilter] = React.useState<"all" | "in_review" | "final">("all");
-  const [draftTitle, setDraftTitle] = React.useState("");
-  const [creatingDraft, setCreatingDraft] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const role = user?.role ?? "";
@@ -128,21 +124,6 @@ function Home() {
         ? "Recruitment & Pipeline Overview"
         : "Employee Self-Service Overview";
 
-  async function handleQuickDraft(e: React.FormEvent) {
-    e.preventDefault();
-    if (!draftTitle.trim()) return;
-    setCreatingDraft(true);
-    try {
-      const doc = await apiPost<Document>("/api/documents", {
-        title: draftTitle.trim(),
-      });
-      router.push(`/documents/${doc.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create draft");
-      setCreatingDraft(false);
-    }
-  }
-
   const recentDocs = (overview?.recentDocuments ?? []).filter((doc) =>
     docFilter === "all" ? true : doc.status === docFilter,
   );
@@ -222,56 +203,9 @@ function Home() {
 
           {/* Primary 12-Column Workspace Grid */}
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            {/* Left 8 Columns: AI Quick-Draft + Recent Documents */}
+            {/* Left 8 Columns: Recent Documents */}
             <div className="flex flex-col gap-6 lg:col-span-8">
               {company?.documentsEnabled && hrAdmin ? (
-                <>
-                  <Card className="overflow-hidden">
-                    <div className="flex items-center justify-between gap-3 border-b border-line bg-lavender px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <Sparkles size={16} className="text-brand" />
-                        <h2 className="font-display text-[15px] font-semibold text-brand">
-                          AI Document Workspace
-                        </h2>
-                      </div>
-                      <Link
-                        href="/templates"
-                        className="font-display text-[12px] font-medium text-brand hover:underline"
-                      >
-                        Browse templates
-                      </Link>
-                    </div>
-                    <div className="flex flex-col gap-4 p-5">
-                      <form onSubmit={handleQuickDraft} className="flex flex-col gap-3 sm:flex-row">
-                        <input
-                          type="text"
-                          value={draftTitle}
-                          onChange={(e) => setDraftTitle(e.target.value)}
-                          placeholder="Enter a document title to start drafting (e.g., Senior Engineer Offer Letter)..."
-                          className="focus-ring h-10 flex-1 rounded-lg border border-line bg-canvas px-3.5 text-[14px] text-ink placeholder:text-subtle focus:bg-white"
-                        />
-                        <Button type="submit" variant="primary" disabled={creatingDraft || !draftTitle.trim()} className="h-10 shrink-0 px-4">
-                          {creatingDraft ? "Creating…" : "Create draft"}
-                        </Button>
-                      </form>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display text-[12px] font-medium text-muted">
-                          Quick start:
-                        </span>
-                        {["Offer Letter", "Mutual NDA", "Remote Work Policy"].map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setDraftTitle(preset)}
-                            className="rounded-lg border border-line bg-canvas px-3 py-1 font-display text-[12.5px] font-medium text-ink transition-colors hover:border-brand/40 hover:bg-white"
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </Card>
-
                   <section className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <h2 className="font-display text-[18px] font-semibold text-ink">
@@ -361,7 +295,6 @@ function Home() {
                       )}
                     </Card>
                   </section>
-                </>
               ) : (
                 <Card className="p-5">
                   <h2 className="font-display text-[16px] font-semibold text-ink">

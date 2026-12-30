@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -18,6 +19,7 @@ import { Badge, Card, EmptyState, Spinner } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import type { Document, DocumentSummary } from "@/lib/types";
 import { statusMeta } from "@/lib/status";
 
@@ -30,6 +32,7 @@ export default function DocumentsPage() {
 }
 
 function Documents() {
+  const { user } = useAuth();
   const router = useRouter();
   const [documents, setDocuments] = React.useState<DocumentSummary[] | null>(null);
   const [query, setQuery] = React.useState("");
@@ -37,7 +40,13 @@ function Documents() {
   const [deleteTarget, setDeleteTarget] = React.useState<DocumentSummary | null>(null);
   const [deleting, setDeleting] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
+  const [draftTitle, setDraftTitle] = React.useState("");
+  const [creatingDraft, setCreatingDraft] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const role = user?.role ?? "";
+  const hrAdmin = role === "company_admin" || role === "hr_admin";
+  const showAiWorkspace = Boolean(user?.company?.documentsEnabled && hrAdmin);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -74,6 +83,21 @@ function Documents() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create document");
       setCreating(false);
+    }
+  }
+
+  async function handleQuickDraft(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draftTitle.trim()) return;
+    setCreatingDraft(true);
+    try {
+      const doc = await apiPost<Document>("/api/documents", {
+        title: draftTitle.trim(),
+      });
+      router.push(`/documents/${doc.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create draft");
+      setCreatingDraft(false);
     }
   }
 
@@ -175,6 +199,55 @@ function Documents() {
             </button>
           ))}
         </section>
+
+        {/* AI Document Workspace */}
+        {showAiWorkspace ? (
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-line bg-lavender px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <Sparkles size={16} className="text-brand" />
+                <h2 className="font-display text-[15px] font-semibold text-brand">
+                  AI Document Workspace
+                </h2>
+              </div>
+              <Link
+                href="/templates"
+                className="font-display text-[12px] font-medium text-brand hover:underline"
+              >
+                Browse templates
+              </Link>
+            </div>
+            <div className="flex flex-col gap-4 p-5">
+              <form onSubmit={handleQuickDraft} className="flex flex-col gap-3 sm:flex-row">
+                <input
+                  type="text"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder="Enter a document title to start drafting (e.g., Senior Engineer Offer Letter)..."
+                  className="focus-ring h-10 flex-1 rounded-lg border border-line bg-canvas px-3.5 text-[14px] text-ink placeholder:text-subtle focus:bg-white"
+                />
+                <Button type="submit" variant="primary" disabled={creatingDraft || !draftTitle.trim()} className="h-10 shrink-0 px-4">
+                  {creatingDraft ? "Creating…" : "Create draft"}
+                </Button>
+              </form>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-[12px] font-medium text-muted">
+                  Quick start:
+                </span>
+                {["Offer Letter", "Mutual NDA", "Remote Work Policy"].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setDraftTitle(preset)}
+                    className="rounded-lg border border-line bg-canvas px-3 py-1 font-display text-[12.5px] font-medium text-ink transition-colors hover:border-brand/40 hover:bg-white"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Card>
+        ) : null}
 
         {/* Search & Status Filter Tabs */}
         <section className="flex flex-wrap items-center justify-between gap-3">
