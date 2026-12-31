@@ -88,6 +88,23 @@ def test_onboarding_invitation_activation_and_completion(client: TestClient) -> 
     )
     assert reuse_res.status_code == 400
 
+    # Completion is gated: HR must approve every remaining task first
+    gated = client.post(
+        f"/api/onboarding/{checklist['id']}/complete",
+        headers=csrf_headers(client),
+    )
+    assert gated.status_code == 422, gated.text
+    hr_csrf = csrf_headers(client)
+    current = client.get("/api/onboarding", headers=hr_csrf).json()
+    for task in current[0]["tasks"]:
+        if task["status"] not in ("approved", "completed"):
+            approve = client.patch(
+                f"/api/onboarding/tasks/{task['id']}",
+                headers=hr_csrf,
+                json={"status": "approved"},
+            )
+            assert approve.status_code == 200, approve.text
+
     # Complete onboarding -> employee becomes active + notification sent
     comp_res = client.post(
         f"/api/onboarding/{checklist['id']}/complete",

@@ -294,8 +294,9 @@ def forgot_password(
             "If you did not ask for this, ignore this email."
         ),
     )
-    # In local development without SMTP, return the link so the flow can be tested.
-    if not sent and not settings.is_production:
+    # Dev-only escape hatch (explicit flag, never in production): return the
+    # link so local flows can be tested without SMTP.
+    if not sent and settings.dev_reset_url_enabled and not settings.is_production:
         response["reset_url"] = reset_url
     return response
 

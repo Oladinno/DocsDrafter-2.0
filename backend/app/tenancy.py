@@ -132,6 +132,18 @@ def resolve_active_company_id(
             )
             if owned is not None:
                 return owned
+        # Fallback for callers that resolve the active company into
+        # ``user.company_id`` first (see deps._session_from_request): honor an
+        # owned company pinned there instead of always using the first owned.
+        if user.company_id:
+            owned = db.scalar(
+                select(Company.id).where(
+                    Company.id == user.company_id,
+                    Company.owner_id == user.id,
+                )
+            )
+            if owned is not None:
+                return owned
         return db.scalar(
             select(Company.id)
             .where(Company.owner_id == user.id)

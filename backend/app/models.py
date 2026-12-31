@@ -374,7 +374,7 @@ class Department(Base):
     code: Mapped[str] = mapped_column(String(20), index=True)
     description: Mapped[str] = mapped_column(Text, default="")
     manager_id: Mapped[str | None] = mapped_column(
-        String(36), nullable=True
+        ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

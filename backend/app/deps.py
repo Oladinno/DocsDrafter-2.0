@@ -18,6 +18,7 @@ from app.tenancy import (
     HR_WRITE_ROLES,
     RECRUITMENT_ROLES,
     enforce_tenant,
+    resolve_active_company_id,
 )
 
 
@@ -40,6 +41,12 @@ def _session_from_request(request: Request, db: Session) -> tuple[User, AuthSess
     user = db.get(User, record.user_id)
     if user is None:
         return None
+    # Pin the session's active company onto the (per-request) user object so
+    # routes that read ``user.company_id`` or call ``enforce_tenant`` without
+    # the session still honor company switching. In-memory only; not persisted.
+    active_company_id = resolve_active_company_id(db, user, record)
+    if active_company_id:
+        user.company_id = active_company_id
     return user, record
 
 

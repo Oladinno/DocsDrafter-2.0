@@ -106,28 +106,22 @@ def _can_access_file(
 ) -> bool:
     if user.role in COMPANY_ADMIN_ROLES:
         return True
-    if f.uploaded_by_id == user.id:
-        return True
-    if not need_edit and f.access_level == "company":
-        return True
-    if not need_edit and f.access_level == "employee" and f.employee_id:
-        emp = db.get(Employee, f.employee_id)
-        if emp is not None and emp.user_id == user.id:
-            return True
-    # Check explicit permissions
-    perm = db.scalar(
+    # Explicit permission records are authoritative over access-level
+    # shortcuts. A user-specific record wins over a role record.
+    perms = db.scalars(
         select(DocumentPermission).where(
             DocumentPermission.file_id == f.id,
             or_(DocumentPermission.user_id == user.id, DocumentPermission.role == user.role),
         )
-    )
+    ).all()
+    perm = next((p for p in perms if p.user_id == user.id), perms[0] if perms else None)
     if perm is not None:
         if need_edit:
-            return perm.can_edit
+            return bool(perm.can_edit)
         if need_download:
-            return perm.can_download
-        return perm.can_view
-    # Check shares
+            return bool(perm.can_download)
+        return bool(perm.can_view)
+    # Shares: honored only if unexpired; download requires can_download.
     if not need_edit:
         share = db.scalar(
             select(DocumentShare).where(
@@ -137,7 +131,17 @@ def _can_access_file(
         )
         if share is not None:
             if share.expires_at is None or share.expires_at.replace(tzinfo=timezone.utc) > utcnow():
-                return True
+                return bool(share.can_download) if need_download else True
+            # Expired share grants nothing; fall through to access-level rules.
+    # Fallback shortcuts (no explicit record either way).
+    if f.uploaded_by_id == user.id:
+        return True
+    if not need_edit and f.access_level == "company":
+        return True
+    if not need_edit and f.access_level == "employee" and f.employee_id:
+        emp = db.get(Employee, f.employee_id)
+        if emp is not None and emp.user_id == user.id:
+            return True
     return False
 
 
@@ -440,7 +444,7 @@ def get_file(
     company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES, service="documents")
     rec = db.get(UploadedFile, file_id)
     same_company(rec, company.id, "File")
-    if rec.deleted_at is not None or not _can_access_file(db, user, rec, need_download=True):
+    if rec.deleted_at is not None or not _can_access_file(db, user, rec):
         raise HTTPException(status_code=403, detail="You do not have access to this file")
     return _file_out(rec)
 

@@ -11,7 +11,7 @@ from functools import lru_cache
 
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
     smtp_from: str = "no-reply@hrpilot.app"
     smtp_use_tls: bool = True
+    # Dev-only: when true (and never in production), forgot-password returns
+    # the reset link in the API response so local flows can be tested without
+    # SMTP. Default off — enabling it exposes account takeover by email.
+    dev_reset_url_enabled: bool = False
 
     # AI --------------------------------------------------------------------
     ai_provider: str = "openai"  # "openai" (any compatible endpoint) | "mock"
@@ -102,6 +106,30 @@ class Settings(BaseSettings):
                 return json.loads(text)
             return [part.strip() for part in text.split(",") if part.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _production_hardening(self) -> "Settings":
+        if self.environment == "production":
+            problems: list[str] = []
+            if (
+                self.secret_key == "dev-only-insecure-secret-key-change-me"
+                or len(self.secret_key) < 32
+            ):
+                problems.append("SECRET_KEY must be set to a long random value (>= 32 chars)")
+            if not self.cookie_secure:
+                problems.append("COOKIE_SECURE must be true")
+            if (
+                self.storage_backend == "uploadthing"
+                and self.uploadthing_acl != "private"
+            ):
+                problems.append("UPLOADTHING_ACL must be private")
+            if self.dev_reset_url_enabled:
+                problems.append("DEV_RESET_URL_ENABLED must be false in production")
+            if problems:
+                raise ValueError(
+                    "Insecure production configuration: " + "; ".join(problems)
+                )
+        return self
 
     @property
     def broker_url(self) -> str:

@@ -79,6 +79,12 @@ def create_department(
             detail="A department with this name or code already exists",
         )
 
+    if payload.manager_id:
+        same_company(
+            db.get(Employee, payload.manager_id),
+            user.company_id or "",
+            "Department manager",
+        )
     dept = Department(
         company_id=user.company_id,
         name=payload.name.strip(),
@@ -143,6 +149,12 @@ def update_department(
     if "description" in data and data["description"] is not None:
         dept.description = data["description"].strip()
     if "manager_id" in data:
+        if data["manager_id"]:
+            same_company(
+                db.get(Employee, data["manager_id"]),
+                user.company_id or "",
+                "Department manager",
+            )
         dept.manager_id = data["manager_id"]
 
     db.commit()

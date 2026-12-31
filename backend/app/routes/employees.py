@@ -225,6 +225,10 @@ def update_employee(
         )
     if data.get("manager_id"):
         same_company(db.get(Employee, data["manager_id"]), user.company_id or "", "Manager")
+    if data.get("user_id"):
+        linked_user = db.get(User, data["user_id"])
+        if linked_user is None or linked_user.company_id != (user.company_id or ""):
+            raise HTTPException(status_code=404, detail="User not found")
     for field, val in data.items():
         if field in ("first_name", "last_name", "job_title", "employee_code") and val:
             setattr(emp, field, val.strip())

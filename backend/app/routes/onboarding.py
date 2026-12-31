@@ -860,6 +860,19 @@ def complete_onboarding(
     checklist = db.get(OnboardingChecklist, checklist_id)
     same_company(checklist, company.id, "OnboardingChecklist")
 
+    # Gate: onboarding can only complete when every task is approved
+    # (policy tasks count once their assignment is acknowledged, which
+    # marks the linked task completed).
+    _pct, completed_count, total_count = checklist_progress(checklist)
+    if completed_count < total_count:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Onboarding incomplete: {completed_count}/{total_count} tasks "
+                "approved. Approve or complete all remaining tasks first."
+            ),
+        )
+
     checklist.status = "completed"
     checklist.completed_at = utcnow()
     emp = db.get(Employee, checklist.employee_id)
