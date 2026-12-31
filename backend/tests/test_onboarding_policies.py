@@ -225,8 +225,8 @@ def test_policy_defaults_auto_assign_on_start_and_file_handbook(client: TestClie
     checklist = start.json()
     linked = [t for t in checklist["tasks"] if t["policy_assignment_id"]]
     assert len(linked) == 2, checklist["tasks"]
-    # 4 base tasks + 2 policy tasks
-    assert checklist["total_tasks"] == 6
+    # 6 six-stage base tasks + 2 policy tasks
+    assert checklist["total_tasks"] == 8
 
     assigned = client.get(
         "/api/onboarding/policies", params={"employee_id": emp}, headers=csrf

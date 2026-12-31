@@ -795,10 +795,10 @@ def convert_to_employee(
     db.flush()
     app.converted_employee_id = emp.id
 
-    from app.models import Company, OnboardingChecklist, OnboardingTask
+    from app.models import Company, OnboardingChecklist
     from app.routes.onboarding import (
-        DEFAULT_ONBOARDING_TASKS,
         _assign_company_defaults,
+        _create_default_tasks,
     )
 
     checklist = OnboardingChecklist(
@@ -808,17 +808,7 @@ def convert_to_employee(
     )
     db.add(checklist)
     db.flush()
-    for title, desc, role, req_doc in DEFAULT_ONBOARDING_TASKS:
-        db.add(
-            OnboardingTask(
-                checklist_id=checklist.id,
-                company_id=cand.company_id,
-                title=title,
-                description=desc,
-                assignee_role=role,
-                requires_document=req_doc,
-            )
-        )
+    _create_default_tasks(db, checklist)
 
     company_row = db.get(Company, cand.company_id)
     if company_row is not None:

@@ -52,6 +52,18 @@ def ess_dashboard(
             OnboardingChecklist.employee_id == emp.id,
         )
     )
+    if checklist is not None:
+        from app.routes.onboarding import upgrade_checklist
+
+        if upgrade_checklist(db, checklist):
+            db.commit()
+            db.expire_all()
+            checklist = db.scalar(
+                select(OnboardingChecklist).where(
+                    OnboardingChecklist.company_id == company.id,
+                    OnboardingChecklist.employee_id == emp.id,
+                )
+            )
     balances = db.scalars(
         select(LeaveBalance).where(
             LeaveBalance.company_id == company.id,
@@ -83,16 +95,7 @@ def ess_dashboard(
             "employment_status": emp.employment_status,
             "employment_type": emp.employment_type,
         },
-        "onboarding": {
-            "id": checklist.id,
-            "status": checklist.status,
-            "tasks": [
-                {"id": t.id, "title": t.title, "status": t.status}
-                for t in checklist.tasks
-            ],
-        }
-        if checklist
-        else None,
+        "onboarding": _ess_onboarding(checklist) if checklist else None,
         "leave_balances": [
             {
                 "id": b.id,
@@ -123,6 +126,20 @@ def ess_dashboard(
             }
             for n in notifications
         ],
+    }
+
+
+def _ess_onboarding(checklist: OnboardingChecklist) -> dict[str, Any]:
+    from app.routes.onboarding import checklist_to_dict
+
+    data = checklist_to_dict(checklist)
+    return {
+        "id": data["id"],
+        "status": data["status"],
+        "completion_percentage": data["completion_percentage"],
+        "total_tasks": data["total_tasks"],
+        "completed_tasks": data["completed_tasks"],
+        "tasks": data["tasks"],
     }
 
 

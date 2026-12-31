@@ -62,14 +62,33 @@ def _setup_employee(client: TestClient, email: str) -> tuple[str, str]:
 def _doc_task(client: TestClient, emp_csrf: dict) -> dict:
     checklists = client.get("/api/onboarding", headers=emp_csrf).json()
     assert checklists
-    return next(t for t in checklists[0]["tasks"] if t["requires_document"])
+    # Six-stage flow: employment_contracts has 3 upload slots (contract,
+    # job description, guarantors form) and is submitted as one task.
+    return next(
+        t
+        for t in checklists[0]["tasks"]
+        if t.get("task_type") == "employment_contracts" or "contracts" in t["title"]
+    )
 
 
 def _upload(client: TestClient, csrf: dict, task_id: str) -> dict:
-    res = client.post(
-        f"/api/onboarding/tasks/{task_id}/document",
-        headers=csrf,
-        files={"file": ("id.png", TINY_PNG, "image/png")},
+    """Upload all three employment-contract slots."""
+    last = {}
+    for slot in ("employment_contract", "job_description", "guarantors_form"):
+        res = client.post(
+            f"/api/onboarding/tasks/{task_id}/files/{slot}",
+            headers=csrf,
+            files={"file": (f"{slot}.png", TINY_PNG, "image/png")},
+        )
+        assert res.status_code == 200, (slot, res.text)
+        last = res.json()
+    return last
+
+
+def _submit(client: TestClient, csrf: dict, task_id: str) -> dict:
+    """Employee submits a document task for HR review (completed -> submitted)."""
+    res = client.patch(
+        f"/api/onboarding/tasks/{task_id}", headers=csrf, json={"status": "completed"}
     )
     assert res.status_code == 200, res.text
     return res.json()
@@ -84,20 +103,23 @@ def test_employee_cannot_self_complete_document_task(client: TestClient) -> None
         headers=emp_csrf,
         json={"status": "completed"},
     )
-    assert res.status_code == 422, res.text
+    # Origin six-stage flow: submitting without the required upload is rejected.
+    assert res.status_code == 400, res.text
+    assert "Upload" in res.json()["detail"]
 
 
 def test_upload_submit_hr_reject_then_resubmit(client: TestClient) -> None:
     _setup_employee(client, "hr@reviewflow.co")
 
-    # Employee uploads -> submitted, pending HR review (backend-set, no PATCH needed)
+    # Employee uploads, then submits -> submitted + pending HR review
     emp_csrf = _login(client, "ada@review.co", "ada-password-123")
     task = _doc_task(client, emp_csrf)
     _upload(client, emp_csrf, task["id"])
+    submitted = _submit(client, emp_csrf, task["id"])
+    assert submitted["status"] == "submitted"
+    assert submitted["review_status"] == "pending"
     after = _doc_task(client, emp_csrf)
-    assert after["status"] == "completed"
-    assert after["review_status"] == "pending"
-    assert after["document_file_id"]
+    assert after["status"] == "submitted"
 
     # Employee cannot review own submission
     bad = client.patch(
@@ -116,7 +138,7 @@ def test_upload_submit_hr_reject_then_resubmit(client: TestClient) -> None:
     )
     assert rej.status_code == 200, rej.text
     assert rej.json()["review_status"] == "rejected"
-    assert rej.json()["status"] == "in_progress"
+    assert rej.json()["status"] == "rejected"
 
     # Employee sees the rejection reason
     emp_csrf = _login(client, "ada@review.co", "ada-password-123")
@@ -124,11 +146,13 @@ def test_upload_submit_hr_reject_then_resubmit(client: TestClient) -> None:
     assert seen["review_status"] == "rejected"
     assert "blurry" in seen["review_notes"]
 
-    # Resubmission resets review to pending and clears notes
+    # Resubmission: upload again (rejected -> in_progress), then submit.
+    # Submitting resets review to pending and clears notes.
     _upload(client, emp_csrf, task["id"])
+    resubmitted = _submit(client, emp_csrf, task["id"])
+    assert resubmitted["status"] == "submitted"
+    assert resubmitted["review_status"] == "pending"
     resub = _doc_task(client, emp_csrf)
-    assert resub["status"] == "completed"
-    assert resub["review_status"] == "pending"
     assert resub["review_notes"] == ""
 
     # HR approves
@@ -140,7 +164,7 @@ def test_upload_submit_hr_reject_then_resubmit(client: TestClient) -> None:
     )
     assert app.status_code == 200, app.text
     assert app.json()["review_status"] == "approved"
-    assert app.json()["status"] == "completed"
+    assert app.json()["status"] == "approved"
 
 
 def test_policy_task_cannot_be_self_completed(client: TestClient) -> None:

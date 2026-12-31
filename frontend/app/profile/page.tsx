@@ -24,6 +24,7 @@ interface EssDashboard {
   onboarding: {
     id: string;
     status: string;
+    completion_percentage?: number;
     tasks: { id: string; title: string; status: string }[];
   } | null;
   leave_balances: {
@@ -168,7 +169,7 @@ function ProfileWorkspace() {
             <h2 className="font-display text-lg font-medium text-ink">
               Onboarding ({data.onboarding.status.replace("_", " ")})
             </h2>
-            <Link href="/onboarding" className="text-xs font-medium text-brand hover:underline">
+            <Link href="/portal/onboarding" className="text-xs font-medium text-brand hover:underline">
               Open onboarding checklist
             </Link>
           </div>
@@ -178,9 +179,15 @@ function ProfileWorkspace() {
                 <span className="text-ink">{t.title}</span>
                 <Badge
                   className={
-                    t.status === "completed"
+                    t.status === "completed" || t.status === "approved"
                       ? "bg-emerald-100 text-emerald-800"
-                      : "bg-canvas text-muted"
+                      : t.status === "rejected"
+                        ? "bg-red-100 text-danger"
+                        : t.status === "submitted"
+                          ? "bg-sky-100 text-sky-800"
+                          : t.status === "in_progress"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-canvas text-muted"
                   }
                 >
                   {t.status}

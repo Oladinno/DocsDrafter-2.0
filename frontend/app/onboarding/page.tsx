@@ -7,9 +7,26 @@ import { AppShell, RequireAuth } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, EmptyState, Spinner } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Field } from "@/components/ui/input";
+import { Field, Textarea } from "@/components/ui/input";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+
+interface TaskSlot {
+  key: string;
+  label: string;
+  uploaded: boolean;
+  file_id: string | null;
+  title: string | null;
+  acknowledged: boolean;
+}
+
+interface TaskFile {
+  id: string;
+  slot: string;
+  file_id: string | null;
+  title: string | null;
+  acknowledged: boolean;
+}
 
 interface OnboardingTask {
   id: string;
@@ -22,6 +39,15 @@ interface OnboardingTask {
   review_notes?: string;
   document_file_id?: string | null;
   policy_assignment_id?: string | null;
+  task_type?: string;
+  uploader?: string;
+  employee_acknowledges?: boolean;
+  slots?: TaskSlot[];
+  files?: TaskFile[];
+  employee_nin?: string | null;
+  guarantor_nin?: string | null;
+  profile_data?: Record<string, string>;
+  acknowledged_at?: string | null;
 }
 
 interface OnboardingChecklist {
@@ -169,9 +195,11 @@ function OnboardingWorkspace() {
   const [showStartModal, setShowStartModal] = React.useState(false);
   const [selectedEmpId, setSelectedEmpId] = React.useState("");
   const [starting, setStarting] = React.useState(false);
-  const [uploadingTaskId, setUploadingTaskId] = React.useState<string | null>(null);
   const [inviteInfo, setInviteInfo] = React.useState<{ email: string; token: string } | null>(null);
   const [copiedInvite, setCopiedInvite] = React.useState(false);
+  const [rejectTarget, setRejectTarget] = React.useState<OnboardingTask | null>(null);
+  const [rejectNotes, setRejectNotes] = React.useState("");
+  const [reviewingTaskId, setReviewingTaskId] = React.useState<string | null>(null);
 
   // Handbook & policies (E3)
   const [policies, setPolicies] = React.useState<PolicyAssignment[]>([]);
@@ -185,8 +213,6 @@ function OnboardingWorkspace() {
   const [defaultKind, setDefaultKind] = React.useState("policy");
   const [readingPolicy, setReadingPolicy] = React.useState<PolicyDetail | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [rejectingTaskId, setRejectingTaskId] = React.useState<string | null>(null);
-  const [rejectNote, setRejectNote] = React.useState("");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -249,41 +275,63 @@ function OnboardingWorkspace() {
     }
   }
 
-  async function reviewTask(taskId: string, reviewStatus: "approved" | "rejected") {
+  async function reviewTask(taskId: string, reviewStatus: "approved" | "rejected", notes = "") {
+    setReviewingTaskId(taskId);
     setError(null);
     setNotice(null);
     try {
       await apiPatch(`/api/onboarding/tasks/${taskId}`, {
         review_status: reviewStatus,
-        review_notes: reviewStatus === "rejected" ? rejectNote.trim() : "",
+        review_notes: notes,
       });
-      setRejectingTaskId(null);
-      setRejectNote("");
       setNotice(
         reviewStatus === "approved"
-          ? "Document approved."
-          : "Document rejected — the employee can resubmit.",
+          ? "Task approved. Progress updated."
+          : "Task rejected. The employee can resubmit it.",
       );
+      setRejectTarget(null);
+      setRejectNotes("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save review");
+      setError(err instanceof Error ? err.message : "Could not review task");
+    } finally {
+      setReviewingTaskId(null);
     }
   }
 
-  async function toggleTask(taskId: string, nextStatus: string) {
+  async function completeHrTask(taskId: string) {
+    setReviewingTaskId(taskId);
     setError(null);
     setNotice(null);
     try {
-      await apiPatch(`/api/onboarding/tasks/${taskId}`, { status: nextStatus });
+      await apiPatch(`/api/onboarding/tasks/${taskId}`, { status: "approved" });
+      setNotice("HR task marked complete. Progress updated.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update task");
+    } finally {
+      setReviewingTaskId(null);
     }
   }
 
-  async function uploadTaskDocument(taskId: string, file: File | undefined) {
+  async function submitHrTask(taskId: string) {
+    setReviewingTaskId(taskId);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPatch(`/api/onboarding/tasks/${taskId}`, { status: "submitted" });
+      setNotice("Task sent to the employee for acknowledgement.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not submit task");
+    } finally {
+      setReviewingTaskId(null);
+    }
+  }
+
+  async function uploadHrSlot(taskId: string, slot: string, file: File | undefined) {
     if (!file) return;
-    setUploadingTaskId(taskId);
+    setReviewingTaskId(taskId);
     setError(null);
     setNotice(null);
     try {
@@ -291,7 +339,7 @@ function OnboardingWorkspace() {
       const { csrfToken: csrf } = (await csrfRes.json()) as { csrfToken: string };
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch(`/api/onboarding/tasks/${taskId}/document`, {
+      const res = await fetch(`/api/onboarding/tasks/${taskId}/files/${slot}`, {
         method: "POST",
         credentials: "include",
         headers: { "X-CSRF-Token": csrf },
@@ -301,13 +349,12 @@ function OnboardingWorkspace() {
         const body = await res.json().catch(() => ({ detail: "Upload failed" }));
         throw new Error(body.detail || "Upload failed");
       }
-      // Backend marks the task submitted + pending HR review on upload.
-      setNotice("Document uploaded — awaiting HR review.");
+      setNotice("Document uploaded.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload document");
     } finally {
-      setUploadingTaskId(null);
+      setReviewingTaskId(null);
     }
   }
 
@@ -522,7 +569,7 @@ function OnboardingWorkspace() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-sm font-medium text-ink">
-                    {c.completion_percentage}% ({c.completed_tasks}/{c.total_tasks})
+                    {c.completion_percentage}% ({c.completed_tasks}/{c.total_tasks} approved)
                   </span>
                   <Badge
                     className={
@@ -550,132 +597,156 @@ function OnboardingWorkspace() {
                 </div>
               </div>
 
+              <div className="h-2 w-full overflow-hidden rounded-full bg-canvas">
+                <div
+                  className="h-full rounded-full bg-brand transition-all"
+                  style={{ width: `${c.completion_percentage}%` }}
+                />
+              </div>
+
               <div className="divide-y divide-line rounded-lg border border-line">
                 {c.tasks.map((t) => {
-                  const hrOnly = t.assignee_role === "hr" && !isHr;
-                  const isPolicyTask = Boolean(t.policy_assignment_id);
-                  const isDocTask = t.requires_document;
-                  const awaitingReview =
-                    isDocTask && t.status === "completed" && t.review_status === "pending";
-                  const rejected =
-                    isDocTask && t.review_status === "rejected";
-                  const approved =
-                    isDocTask && t.review_status === "approved";
+                  const key = t.status === "completed" ? "approved" : t.status;
+                  const busy = reviewingTaskId === t.id;
                   return (
                     <div
                       key={t.id}
                       className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
                     >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-ink">
-                          <span>{t.title}</span>
-                          {awaitingReview ? (
-                            <Badge className="bg-amber-100 text-amber-800">Pending review</Badge>
-                          ) : null}
-                          {approved ? (
-                            <Badge className="bg-emerald-100 text-emerald-800">Approved</Badge>
-                          ) : null}
-                          {rejected ? (
-                            <Badge className="bg-red-100 text-danger">Rejected — resubmit</Badge>
-                          ) : null}
-                        </div>
-                        <div className="text-xs text-muted">
-                          {t.description} · Role: {t.assignee_role}
-                          {isDocTask ? " · Document required" : ""}
-                          {isPolicyTask ? " · Acknowledge in Handbook & Policies below" : ""}
-                        </div>
-                        {t.review_notes ? (
-                          <div className="mt-0.5 text-xs text-muted">
-                            HR note: {t.review_notes}
-                          </div>
-                        ) : null}
-                        {rejectingTaskId === t.id ? (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <input
-                              value={rejectNote}
-                              onChange={(e) => setRejectNote(e.target.value)}
-                              placeholder="Reason for rejection (shown to the employee)"
-                              className="focus-ring h-8 w-64 rounded-lg border border-line bg-white px-2.5 text-xs text-ink"
-                            />
-                            <Button size="compact" variant="primary" onClick={() => void reviewTask(t.id, "rejected")}>
-                              Confirm rejection
-                            </Button>
-                            <Button
-                              size="compact"
-                              variant="ghost"
-                              onClick={() => {
-                                setRejectingTaskId(null);
-                                setRejectNote("");
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {isDocTask && t.document_file_id ? (
-                          <a
-                            href={`/api/repository/files/${t.document_file_id}/download`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs font-medium text-brand hover:underline"
-                          >
-                            View doc
-                          </a>
-                        ) : null}
-                        {isDocTask ? (
-                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas">
-                            <Upload size={12} />
-                            {uploadingTaskId === t.id
-                              ? "Uploading…"
-                              : rejected
-                                ? "Resubmit doc"
-                                : t.document_file_id
-                                  ? "Replace doc"
-                                  : "Upload doc"}
-                            <input
-                              type="file"
-                              className="hidden"
-                              disabled={uploadingTaskId === t.id || hrOnly}
-                              onChange={(e) => void uploadTaskDocument(t.id, e.target.files?.[0])}
-                            />
-                          </label>
-                        ) : null}
-                        {isHr && isDocTask && t.status === "completed" && !approved ? (
-                          <>
-                            <Button size="compact" variant="primary" onClick={() => void reviewTask(t.id, "approved")}>
-                              Approve
-                            </Button>
-                            <Button
-                              size="compact"
-                              variant="secondary"
-                              onClick={() => {
-                                setRejectingTaskId(t.id);
-                                setRejectNote("");
-                              }}
-                            >
-                              Reject
-                            </Button>
-                          </>
-                        ) : null}
-                        {!isDocTask && !isPolicyTask ? (
-                          <Button
-                            size="compact"
-                            variant={t.status === "completed" ? "secondary" : "primary"}
-                            disabled={hrOnly}
-                            title={hrOnly ? "Assigned exclusively to HR" : undefined}
-                            onClick={() =>
-                              void toggleTask(
-                                t.id,
-                                t.status === "completed" ? "pending" : "completed",
-                              )
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-ink">{t.title}</span>
+                          <Badge
+                            className={
+                              key === "approved"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : key === "submitted"
+                                  ? "border-sky-200 bg-sky-50 text-sky-800"
+                                  : key === "rejected"
+                                    ? "border-red-200 bg-red-50 text-danger"
+                                    : key === "in_progress"
+                                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                                      : "border-line bg-canvas text-muted"
                             }
                           >
-                            {t.status}
-                          </Button>
+                            {key.replace("_", " ")}
+                          </Badge>
+                        </div>
+                        <div className="text-xs text-muted">
+                          {t.description} · Assigned to: {t.assignee_role === "hr" ? "HR" : "Employee"}
+                          {t.requires_document ? " · Document required" : ""}
+                          {t.policy_assignment_id ? " · Acknowledge in Handbook & Policies below" : ""}
+                          {t.document_file_id ? " · Document uploaded" : ""}
+                        </div>
+                        {t.review_notes ? (
+                          <div className="mt-1 text-xs text-muted">
+                            {key === "rejected" ? "Rejection note: " : "Review note: "}
+                            {t.review_notes}
+                          </div>
+                        ) : null}
+                        {(t.slots ?? []).length > 0 ? (
+                          <div className="mt-2 flex flex-wrap gap-2 text-[11.5px]">
+                            {(t.slots ?? []).map((s) => (
+                              <span
+                                key={s.key}
+                                className={
+                                  s.uploaded
+                                    ? "rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800"
+                                    : "rounded border border-line bg-canvas px-2 py-0.5 text-muted"
+                                }
+                              >
+                                {s.label}: {s.uploaded ? "uploaded" : "missing"}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                        {t.task_type === "government_id" && (t.employee_nin || t.guarantor_nin) ? (
+                          <div className="mt-1 text-xs text-muted">
+                            Employee NIN: {t.employee_nin || "—"} · Guarantor NIN: {t.guarantor_nin || "—"}
+                          </div>
+                        ) : null}
+                        {t.task_type === "personal_profile" && t.profile_data && Object.keys(t.profile_data).length > 0 ? (
+                          <div className="mt-1 text-xs text-muted">
+                            Phone: {t.profile_data.phone || "—"} · Address: {t.profile_data.address || "—"} · Emergency: {t.profile_data.emergency_contact_name || "—"} ({t.profile_data.emergency_contact_relationship || "—"}, {t.profile_data.emergency_contact_phone || "—"})
+                          </div>
                         ) : null}
                       </div>
+                      {isHr ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {t.uploader === "hr" && (t.slots ?? []).length > 0 && key !== "approved" ? (
+                            <>
+                              {(t.slots ?? []).map((s) => (
+                                <label
+                                  key={s.key}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas"
+                                >
+                                  {busy ? "Uploading…" : `${s.uploaded ? "Replace" : "Upload"} ${s.label}`}
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    disabled={busy}
+                                    onChange={(e) => {
+                                      void uploadHrSlot(t.id, s.key, e.target.files?.[0]);
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                </label>
+                              ))}
+                              {key !== "submitted" ? (
+                                <Button
+                                  size="compact"
+                                  variant="primary"
+                                  disabled={
+                                    busy ||
+                                    (t.task_type === "company_profile"
+                                      ? !(t.slots ?? []).some((s) => s.key === "company_profile" && s.uploaded)
+                                      : !(t.slots ?? []).some((s) => s.uploaded))
+                                  }
+                                  onClick={() => void submitHrTask(t.id)}
+                                >
+                                  {busy ? "Saving…" : "Submit for acknowledgement"}
+                                </Button>
+                              ) : null}
+                            </>
+                          ) : null}
+                          {key === "submitted" && t.uploader === "hr" && (t.slots ?? []).length > 0 ? (
+                            <span className="text-xs font-medium text-sky-700">Awaiting employee acknowledgement</span>
+                          ) : null}
+                          {t.assignee_role === "hr" && (t.slots ?? []).length === 0 && key !== "approved" ? (
+                            <Button
+                              size="compact"
+                              variant="primary"
+                              disabled={busy}
+                              onClick={() => void completeHrTask(t.id)}
+                            >
+                              {busy ? "Saving…" : "Mark complete"}
+                            </Button>
+                          ) : null}
+                          {t.assignee_role !== "hr" && key === "submitted" ? (
+                            <>
+                              <Button
+                                size="compact"
+                                variant="primary"
+                                disabled={busy}
+                                onClick={() => void reviewTask(t.id, "approved")}
+                              >
+                                {busy ? "Saving…" : "Approve"}
+                              </Button>
+                              <Button
+                                size="compact"
+                                variant="danger"
+                                disabled={busy}
+                                onClick={() => {
+                                  setRejectTarget(t);
+                                  setRejectNotes("");
+                                }}
+                              >
+                                Reject
+                              </Button>
+                            </>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}
@@ -934,6 +1005,39 @@ function OnboardingWorkspace() {
             </Button>
             <Button type="submit" variant="primary" disabled={starting || employees.length === 0}>
               {starting ? "Starting…" : "Start onboarding"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        title="Reject Onboarding Task"
+        description={rejectTarget ? `Tell the employee why "${rejectTarget.title}" was rejected.` : undefined}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!rejectTarget) return;
+            void reviewTask(rejectTarget.id, "rejected", rejectNotes.trim());
+          }}
+          className="space-y-3"
+        >
+          <Field label="Rejection note" hint="optional">
+            <Textarea
+              rows={3}
+              value={rejectNotes}
+              onChange={(e) => setRejectNotes(e.target.value)}
+              placeholder="Explain what the employee needs to fix"
+            />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setRejectTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={reviewingTaskId === rejectTarget?.id}>
+              {reviewingTaskId === rejectTarget?.id ? "Rejecting…" : "Reject task"}
             </Button>
           </div>
         </form>
