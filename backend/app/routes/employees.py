@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user, require_csrf, require_employees
-from app.tenancy import HR_WRITE_ROLES, same_company
+from app.tenancy import HR_WRITE_ROLES, record_audit, same_company
 
 ALLOWED_EMPLOYMENT_STATUSES = {
     "pending_onboarding",
@@ -21,7 +21,7 @@ ALLOWED_EMPLOYMENT_STATUSES = {
     "resigned",
     "terminated",
 }
-from app.models import Department, Document, Employee, User
+from app.models import Department, Document, Employee, UploadedFile, User
 from app.schemas import (
     DocumentSummaryOut,
     EmployeeCreateIn,
@@ -237,6 +237,14 @@ def update_employee(
         else:
             setattr(emp, field, val)
 
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=user.company_id or "",
+        action="employee.updated",
+        entity_type="employee",
+        entity_id=emp.id,
+    )
     db.commit()
     db.refresh(emp)
 
@@ -273,7 +281,19 @@ def get_employee_documents(
         .order_by(Document.created_at.desc())
     ).all()
 
-    return [
+    # Unified personnel file: repository uploads linked to the employee
+    # (contracts, IDs, signed docs, transferred CVs) appear alongside
+    # authored documents, newest first.
+    files = db.scalars(
+        select(UploadedFile)
+        .where(
+            UploadedFile.employee_id == emp.id,
+            UploadedFile.deleted_at.is_(None),
+        )
+        .order_by(UploadedFile.created_at.desc())
+    ).all()
+
+    out: list[DocumentSummaryOut] = [
         DocumentSummaryOut(
             id=d.id,
             title=d.title,
@@ -285,11 +305,32 @@ def get_employee_documents(
             document_type=d.document_type or "custom",
             word_count=d.word_count or 0,
             version_count=len(d.versions),
+            kind="document",
             created_at=d.created_at,
             updated_at=d.updated_at,
         )
         for d in docs
     ]
+    out.extend(
+        DocumentSummaryOut(
+            id=f.id,
+            title=f.title or f.original_filename,
+            status="file",
+            template_id=None,
+            employee_id=f.employee_id,
+            candidate_id=f.candidate_id,
+            category=f.category_slug or "general",
+            document_type="file",
+            word_count=0,
+            version_count=f.version_counter or 1,
+            kind="file",
+            created_at=f.created_at,
+            updated_at=f.updated_at,
+        )
+        for f in files
+    )
+    out.sort(key=lambda d: d.created_at, reverse=True)
+    return out
 
 
 @router.delete("/{employee_id}", status_code=204)
@@ -301,5 +342,13 @@ def delete_employee(
     emp = db.get(Employee, employee_id)
     same_company(emp, user.company_id or "", "Employee")
 
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=user.company_id or "",
+        action="employee.deleted",
+        entity_type="employee",
+        entity_id=emp.id,
+    )
     db.delete(emp)
     db.commit()

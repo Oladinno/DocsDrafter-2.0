@@ -8,11 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_session, get_current_user, require_csrf
-from app.models import AuthSession, Company, CompanyMembership, Document, Employee, JobPosting, User
+from app.models import AuthSession, Company, CompanyMembership, Department, Document, Employee, JobPosting, User
 from app.routes.documents import _summary, _version_counts
 from app.schemas import (
     CompanyOut,
     CompanyOverviewOut,
+    DepartmentSummaryOut,
     CompanySelfUpdateIn,
     CompanyUserCreateIn,
     CompanyUserCreatedOut,
@@ -160,12 +161,37 @@ def overview(
             )
             or 0
         )
+    departments: list[DepartmentSummaryOut] = []
+    if user.role in DIRECTORY_READ_ROLES and company.employees_enabled:
+        dept_rows = db.execute(
+            select(Department, func.count(Employee.id).label("employee_count"))
+            .outerjoin(
+                Employee,
+                (Employee.department_id == Department.id)
+                & (Employee.company_id == Department.company_id),
+            )
+            .where(Department.company_id == company.id)
+            .group_by(Department.id)
+            .order_by(Department.name.asc())
+        ).all()
+        departments = [
+            DepartmentSummaryOut(
+                id=d.id,
+                name=d.name,
+                code=d.code,
+                description=d.description or "",
+                manager_id=d.manager_id,
+                employee_count=count,
+            )
+            for d, count in dept_rows
+        ]
     return CompanyOverviewOut(
         company=company_out(db, company),
         employee_count=employee_count,
         open_jobs=open_jobs,
         document_count=document_count,
         recent_documents=[_summary(doc, counts.get(doc.id, 0)) for doc in documents],
+        departments=departments,
     )
 
 

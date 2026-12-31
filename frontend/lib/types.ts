@@ -67,6 +67,14 @@ export type CompanyOverview = {
   openJobs: number;
   documentCount: number;
   recentDocuments: DocumentSummary[];
+  departments?: {
+    id: string;
+    name: string;
+    code: string;
+    description?: string;
+    managerId?: string | null;
+    employeeCount: number;
+  }[];
 };
 
 export type HRAssistantItem = {

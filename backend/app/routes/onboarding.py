@@ -941,6 +941,31 @@ def create_invitation(
     }
 
 
+@router.post("/invitations/{invitation_id}/revoke", dependencies=[Depends(require_csrf)])
+def revoke_invitation(
+    invitation_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    company = enforce_tenant(user, db, roles=HR_WRITE_ROLES)
+    inv = db.get(EmployeeInvitation, invitation_id)
+    same_company(inv, company.id, "Invitation")
+    if inv.status != "pending":
+        raise HTTPException(status_code=400, detail="Only a pending invitation can be revoked")
+    inv.status = "revoked"
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="employee.invitation_revoked",
+        entity_type="employee_invitation",
+        entity_id=inv.id,
+    )
+    db.commit()
+    db.refresh(inv)
+    return {"id": inv.id, "status": inv.status, "employee_id": inv.employee_id}
+
+
 @router.post("/activate")
 def activate_employee_account(
     payload: _ActivateIn,

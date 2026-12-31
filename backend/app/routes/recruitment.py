@@ -795,6 +795,14 @@ def convert_to_employee(
     db.flush()
     app.converted_employee_id = emp.id
 
+    # Transfer the candidate CV into the employee's personnel file.
+    if app.cv_file_id:
+        from app.models import UploadedFile
+
+        cv_file = db.get(UploadedFile, app.cv_file_id)
+        if cv_file is not None and cv_file.company_id == cand.company_id:
+            cv_file.employee_id = emp.id
+
     from app.models import Company, OnboardingChecklist
     from app.routes.onboarding import (
         _assign_company_defaults,

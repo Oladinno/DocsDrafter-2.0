@@ -47,6 +47,21 @@ SLATE = RGBColor(0x47, 0x45, 0x54)
 CODE_FONT = "Consolas"
 
 
+def _rgb(value: Any, fallback: RGBColor) -> RGBColor:
+    """Parse a '#RRGGBB' (or 'RRGGBB') brand color, falling back safely."""
+    if not isinstance(value, str):
+        return fallback
+    hexpart = value.strip().lstrip("#")
+    if len(hexpart) != 6:
+        return fallback
+    try:
+        return RGBColor(
+            int(hexpart[0:2], 16), int(hexpart[2:4], 16), int(hexpart[4:6], 16)
+        )
+    except ValueError:
+        return fallback
+
+
 def _apply_marks(run, marks) -> None:
     for mark in marks or []:
         if mark.type == "bold":
@@ -114,7 +129,9 @@ def _style_or_fallback(document, preferred: str, fallback: str) -> str:
         return fallback
 
 
-def append_blocks(document, blocks: list[Block], depth: int = 0) -> None:
+def append_blocks(
+    document, blocks: list[Block], depth: int = 0, accent: RGBColor = INDIGO
+) -> None:
     style_key = min(depth, 1)
     for block in blocks:
         if isinstance(block, ParagraphNode):
@@ -131,7 +148,7 @@ def append_blocks(document, blocks: list[Block], depth: int = 0) -> None:
             ]
             _add_runs(paragraph, block.content)
             for run in paragraph.runs:
-                run.font.color.rgb = INDIGO if level > 1 else RGBColor(0x17, 0x19, 0x23)
+                run.font.color.rgb = accent if level > 1 else RGBColor(0x17, 0x19, 0x23)
         elif isinstance(block, CodeBlockNode):
             paragraph = document.add_paragraph()
             run = paragraph.add_run(text_of(block) or " ")
@@ -227,7 +244,7 @@ def _apply_letterhead(document, letterhead: dict[str, Any]) -> None:
             name_run = head_p.add_run(company_name)
             name_run.bold = True
             name_run.font.size = Pt(13)
-            name_run.font.color.rgb = INDIGO
+            name_run.font.color.rgb = _rgb(letterhead.get("primary_color"), INDIGO)
         if letterhead.get("show_contact_in_header", True):
             lines: list[str] = []
             if letterhead.get("address"):
@@ -237,12 +254,13 @@ def _apply_letterhead(document, letterhead: dict[str, Any]) -> None:
             )
             if contact:
                 lines.append(contact)
+            secondary = _rgb(letterhead.get("secondary_color"), SLATE)
             for line in lines:
                 line_p = header.add_paragraph(line)
                 line_p.alignment = alignment
                 for run in line_p.runs:
                     run.font.size = Pt(8.5)
-                    run.font.color.rgb = SLATE
+                    run.font.color.rgb = secondary
 
         # Footer: footer text, confidentiality notice, website and page number.
         footer = section.footer
@@ -325,7 +343,8 @@ def build_docx(
                 run.font.color.rgb = SLATE
                 _bottom_border(p)
 
-    append_blocks(document, content.content)
+    accent = _rgb(letterhead.get("primary_color"), INDIGO) if letterhead else INDIGO
+    append_blocks(document, content.content, accent=accent)
     if letterhead:
         _apply_letterhead(document, letterhead)
 

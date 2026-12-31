@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import (
+    Candidate,
     Document,
     DocumentCategory,
     DocumentFolder,
@@ -31,10 +32,13 @@ from app.services.storage import get_storage
 from app.tenancy import (
     COMPANY_ADMIN_ROLES,
     DIRECTORY_READ_ROLES,
+    RECRUITMENT_ROLES,
     enforce_tenant,
     record_audit,
     same_company,
 )
+
+REPO_READ_ROLES = DIRECTORY_READ_ROLES | RECRUITMENT_ROLES
 
 router = APIRouter(prefix="/api/repository", tags=["repository"])
 
@@ -121,6 +125,12 @@ def _can_access_file(
         if need_download:
             return bool(perm.can_download)
         return bool(perm.can_view)
+    # Recruiters may open CVs attached to candidates in their company
+    # (application-scoped; no edit, and explicit deny above still wins).
+    if not need_edit and user.role == "recruiter" and f.candidate_id:
+        candidate = db.get(Candidate, f.candidate_id)
+        if candidate is not None and candidate.company_id == f.company_id:
+            return True
     # Shares: honored only if unexpired; download requires can_download.
     if not need_edit:
         share = db.scalar(
@@ -441,7 +451,7 @@ def get_file(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES, service="documents")
+    company = enforce_tenant(user, db, roles=REPO_READ_ROLES, service="documents")
     rec = db.get(UploadedFile, file_id)
     same_company(rec, company.id, "File")
     if rec.deleted_at is not None or not _can_access_file(db, user, rec):
@@ -613,11 +623,21 @@ def download_file(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES, service="documents")
+    company = enforce_tenant(user, db, roles=REPO_READ_ROLES, service="documents")
     rec = db.get(UploadedFile, file_id)
     same_company(rec, company.id, "File")
     if rec.deleted_at is not None or not _can_access_file(db, user, rec, need_download=True):
         raise HTTPException(status_code=403, detail="You do not have access to this file")
+
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="file.downloaded",
+        entity_type="uploaded_file",
+        entity_id=rec.id,
+    )
+    db.commit()
 
     storage = get_storage()
     signed = storage.signed_url(rec.storage_key, expires_in=300)
@@ -684,6 +704,14 @@ def set_file_permissions(
         )
         db.add(p)
         created.append(p)
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="file.permissions_updated",
+        entity_type="uploaded_file",
+        entity_id=rec.id,
+    )
     db.commit()
     return [{"id": p.id, "user_id": p.user_id, "role": p.role, "can_view": p.can_view} for p in created]
 
@@ -709,6 +737,129 @@ def share_file(
         expires_at=payload.expires_at,
     )
     db.add(share)
+    db.flush()
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="file.shared",
+        entity_type="uploaded_file",
+        entity_id=rec.id,
+    )
     db.commit()
     db.refresh(share)
     return {"id": share.id, "file_id": share.file_id, "shared_with_user_id": share.shared_with_user_id}
+
+
+@router.delete("/files/{file_id}/shares/{share_id}", status_code=204)
+def revoke_share(
+    file_id: str,
+    share_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    company = enforce_tenant(user, db, roles=COMPANY_ADMIN_ROLES, service="documents")
+    rec = db.get(UploadedFile, file_id)
+    same_company(rec, company.id, "File")
+    share = db.get(DocumentShare, share_id)
+    if share is None or share.file_id != rec.id or share.company_id != company.id:
+        raise HTTPException(status_code=404, detail="Share not found")
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="file.share_revoked",
+        entity_type="uploaded_file",
+        entity_id=rec.id,
+    )
+    db.delete(share)
+    db.commit()
+
+
+class _RegisterDocumentIn(BaseModel):
+    access_level: str = Field(default="company", pattern="^(company|department|restricted|employee)$")
+    category_slug: str | None = None
+    folder_id: str | None = None
+
+
+@router.post("/documents/{document_id}/register", status_code=201)
+def register_generated_document(
+    document_id: str,
+    payload: _RegisterDocumentIn | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Render a generated Document to DOCX and store it in the repository."""
+    from app.services.content import parse_content
+    from app.services.export import build_docx
+    from app.services.export.service import _meta_line, _resolve_letterhead
+
+    company = enforce_tenant(user, db, roles=COMPANY_ADMIN_ROLES, service="documents")
+    document = db.get(Document, document_id)
+    same_company(document, company.id, "Document")
+    payload = payload or _RegisterDocumentIn()
+    if payload.folder_id:
+        folder = db.get(DocumentFolder, payload.folder_id)
+        same_company(folder, company.id, "Folder")
+
+    letterhead, _branding, _company = _resolve_letterhead(db, document)
+    data = build_docx(
+        parse_content(document.content),
+        title=document.title,
+        meta=_meta_line(document),
+        template_path=None,
+        source=document.source or {},
+        letterhead=letterhead,
+    )
+    filename = re.sub(r"[^A-Za-z0-9._-]+", "-", f"{document.title or 'document'}.docx")
+    storage = get_storage()
+    stored = storage.upload(
+        data,
+        filename=filename,
+        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    rec = UploadedFile(
+        company_id=company.id,
+        folder_id=payload.folder_id or None,
+        employee_id=document.employee_id,
+        candidate_id=document.candidate_id,
+        category_slug=payload.category_slug or document.category or "general",
+        title=filename,
+        original_filename=filename,
+        mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        extension="docx",
+        size_bytes=stored.size,
+        storage_backend=storage.name,
+        storage_key=stored.key,
+        storage_url=stored.url,
+        access_level=payload.access_level,
+        uploaded_by_id=user.id,
+        version_counter=1,
+    )
+    db.add(rec)
+    db.flush()
+    db.add(
+        UploadedFileVersion(
+            file_id=rec.id,
+            version_number=1,
+            original_filename=filename,
+            mime_type=rec.mime_type,
+            size_bytes=stored.size,
+            storage_backend=storage.name,
+            storage_key=stored.key,
+            storage_url=stored.url,
+            uploaded_by_id=user.id,
+            note=f"Registered from generated document {document.id}",
+        )
+    )
+    record_audit(
+        db,
+        actor_id=user.id,
+        company_id=company.id,
+        action="file.registered_from_document",
+        entity_type="uploaded_file",
+        entity_id=rec.id,
+    )
+    db.commit()
+    db.refresh(rec)
+    return _file_out(rec)

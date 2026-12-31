@@ -54,6 +54,15 @@ def _can_read(template: Template, user: User) -> bool:
     return template.is_builtin or template.company_id == user.company_id
 
 
+def _out(template: Template) -> TemplateOut:
+    summary = _summary(template)
+    return TemplateOut(
+        **summary.model_dump(),
+        structure=template.structure or {},
+        letterhead_id=template.letterhead_id,
+    )
+
+
 @router.get("", response_model=list[TemplateSummaryOut])
 def list_templates(
     q: str | None = None,
@@ -82,8 +91,7 @@ def get_template(
     template = db.get(Template, template_id)
     if template is None or not _can_read(template, user):
         raise HTTPException(status_code=404, detail="Template not found")
-    summary = _summary(template)
-    return TemplateOut(**summary.model_dump(), structure=template.structure or {})
+    return _out(template)
 
 
 @router.post("", response_model=TemplateOut, status_code=201)
@@ -112,8 +120,7 @@ def create_template(
     db.add(template)
     db.commit()
     db.refresh(template)
-    summary = _summary(template)
-    return TemplateOut(**summary.model_dump(), structure=template.structure)
+    return _out(template)
 
 
 @router.post("/{template_id}/preview", response_model=dict)
@@ -158,8 +165,7 @@ def duplicate_template(
     db.add(copy)
     db.commit()
     db.refresh(copy)
-    summary = _summary(copy)
-    return TemplateOut(**summary.model_dump(), structure=copy.structure)
+    return _out(copy)
 
 
 @router.patch("/{template_id}", response_model=TemplateOut)
@@ -172,6 +178,11 @@ def update_template(
     template = db.get(Template, template_id)
     if template is None or template.is_builtin or template.company_id != user.company_id:
         raise HTTPException(status_code=404, detail="Editable company template not found")
+    # Accept the camelCase API convention used by the frontend.
+    if "letterheadId" in payload and "letterhead_id" not in payload:
+        payload["letterhead_id"] = payload.pop("letterheadId")
+    else:
+        payload.pop("letterheadId", None)
     if "letterhead_id" in payload and payload["letterhead_id"] is not None:
         from app.models import CompanyLetterhead
         lh = db.get(CompanyLetterhead, payload["letterhead_id"])
@@ -183,8 +194,7 @@ def update_template(
     template.version += 1
     db.commit()
     db.refresh(template)
-    summary = _summary(template)
-    return TemplateOut(**summary.model_dump(), structure=template.structure)
+    return _out(template)
 
 
 @router.delete("/{template_id}", status_code=204)

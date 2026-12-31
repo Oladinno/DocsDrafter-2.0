@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user, require_csrf, require_documents
 from app.tenancy import same_company
-from app.models import Candidate, CompanyLetterhead, Document, DocumentVersion, Employee, Export, Template, User
+from app.models import Candidate, Company, CompanyBranding, CompanyLetterhead, Document, DocumentVersion, Employee, Export, Template, User
 from app.schemas import (
     DocumentCreateIn,
     DocumentListOut,
@@ -200,6 +200,79 @@ def create_document(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentOut:
+    employee: Employee | None = None
+    if payload.employee_id:
+        employee = db.get(Employee, payload.employee_id)
+        same_company(employee, user.company_id or "", "Employee")
+    candidate: Candidate | None = None
+    if payload.candidate_id:
+        candidate = db.get(Candidate, payload.candidate_id)
+        same_company(candidate, user.company_id or "", "Candidate")
+
+    # Server-side context: linked employee/candidate data fills template
+    # placeholders as defaults; explicit payload.source values win.
+    context: dict[str, Any] = {}
+    if employee is not None:
+        full_name = f"{employee.first_name} {employee.last_name}".strip()
+        dept_name = employee.department.name if employee.department else ""
+        context.update(
+            {
+                "employee_name": full_name,
+                "candidate_name": full_name,
+                "name": full_name,
+                "email": employee.email or "",
+                "employee_email": employee.email or "",
+                "phone": employee.phone or "",
+                "employee_phone": employee.phone or "",
+                "job_title": employee.job_title or "",
+                "role": employee.job_title or "",
+                "title_role": employee.job_title or "",
+                "department": dept_name,
+                "department_name": dept_name,
+                "employee_code": employee.employee_code or "",
+                "employment_type": employee.employment_type or "",
+                "salary": (
+                    f"{employee.currency or ''} {employee.salary:,}".strip()
+                    if employee.salary is not None
+                    else ""
+                ),
+                "start_date": (
+                    employee.hire_date.date().isoformat() if employee.hire_date else ""
+                ),
+                "hire_date": (
+                    employee.hire_date.date().isoformat() if employee.hire_date else ""
+                ),
+            }
+        )
+    if candidate is not None:
+        full_name = f"{candidate.first_name} {candidate.last_name}".strip()
+        context.update(
+            {
+                "candidate_name": full_name,
+                "employee_name": context.get("employee_name", full_name),
+                "name": context.get("name", full_name),
+                "email": candidate.email or "",
+                "candidate_email": candidate.email or "",
+                "phone": candidate.phone or "",
+                "candidate_phone": candidate.phone or "",
+            }
+        )
+    if user.company_id:
+        company_row = db.get(Company, user.company_id)
+        if company_row is not None:
+            context.setdefault("company_name", company_row.name or "")
+            context.setdefault("company_email", company_row.contact_email or "")
+            context.setdefault("company_address", company_row.address or "")
+        branding_row = db.scalar(
+            select(CompanyBranding).where(CompanyBranding.company_id == user.company_id)
+        )
+        if branding_row is not None:
+            if branding_row.company_name:
+                context["company_name"] = branding_row.company_name
+            if branding_row.address:
+                context.setdefault("company_address", branding_row.address)
+    context.update(payload.source or {})
+
     template: Template | None = None
     if payload.template_id:
         template = db.get(Template, payload.template_id)
@@ -207,18 +280,13 @@ def create_document(
             not template.is_builtin and template.company_id != user.company_id
         ):
             raise HTTPException(status_code=404, detail="Template not found")
-        content = fill_placeholders(_parse(template.structure), payload.source or {})
-        source = dict(payload.source or {})
+        content = fill_placeholders(_parse(template.structure), context)
+        source = dict(context)
         title = payload.title.strip() or _title_from_template(template, source)
     else:
         content = _parse(payload.content) if payload.content else empty_doc()
-        source = dict(payload.source or {})
+        source = dict(context)
         title = payload.title.strip() or "Untitled document"
-
-    if payload.employee_id:
-        same_company(db.get(Employee, payload.employee_id), user.company_id or "", "Employee")
-    if payload.candidate_id:
-        same_company(db.get(Candidate, payload.candidate_id), user.company_id or "", "Candidate")
 
     letterhead_id = payload.letterhead_id
     if letterhead_id:

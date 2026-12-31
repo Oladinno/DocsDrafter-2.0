@@ -128,6 +128,8 @@ def _resolve_letterhead(db, document: Document) -> tuple[dict[str, Any] | None, 
             else (company.phone if company else "")
         ),
         "website": branding.website if branding else "",
+        "primary_color": (branding.primary_color if branding else "") or "",
+        "secondary_color": (branding.secondary_color if branding else "") or "",
         "logo": logo_bytes,
         "logo_mime": logo_mime,
         "header_alignment": letterhead.header_alignment or "left",
@@ -155,8 +157,11 @@ def _letterhead_header_html(ctx: dict[str, Any]) -> str:
             'style="height:34px;max-width:140px;vertical-align:middle;margin-right:10px;" />'
         )
     company_name = esc(str(ctx.get("company_name") or ""))
+    primary = str(ctx.get("primary_color") or "").strip()
+    if not (primary.startswith("#") and len(primary) == 7):
+        primary = "#302c7a"
     pieces.append(
-        '<span style="font-size:13pt;font-weight:600;color:#302c7a;vertical-align:middle;">'
+        f'<span style="font-size:13pt;font-weight:600;color:{esc(primary)};vertical-align:middle;">'
         f"{company_name}</span>"
     )
     detail_lines: list[str] = []

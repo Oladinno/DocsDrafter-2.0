@@ -436,6 +436,43 @@ function Home() {
               ))}
           </div>
 
+          {/* Departments (clickable cards -> department management on Employees) */}
+          {overview?.departments && overview.departments.length > 0 ? (
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-display text-[18px] font-semibold text-ink">Departments</h2>
+                <Link href="/employees" className="text-xs font-medium text-brand hover:underline">
+                  Manage departments
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {overview.departments.map((dept) => (
+                  <Link key={dept.id} href="/employees" className="block h-full">
+                    <Card className="flex h-full flex-col justify-between gap-3 p-5 transition-colors hover:border-brand/40">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-[15px] font-semibold text-ink">
+                          {dept.name}
+                        </span>
+                        <span className="rounded bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand uppercase tracking-wider">
+                          {dept.code}
+                        </span>
+                      </div>
+                      {dept.description ? (
+                        <p className="text-xs text-muted line-clamp-2">{dept.description}</p>
+                      ) : null}
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-display text-[20px] font-semibold tabular-nums text-ink">
+                          {dept.employeeCount}
+                        </span>
+                        <span className="text-xs text-muted">employees</span>
+                      </div>
+                    </Card>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           {/* Primary 12-Column Workspace Grid */}
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
             {/* Left 8 Columns: Recent Documents */}

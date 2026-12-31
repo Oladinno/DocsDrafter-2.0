@@ -245,6 +245,21 @@ def submit_request(
     if payload.end_date < payload.start_date:
         raise HTTPException(status_code=422, detail="End date must be on or after start date")
 
+    # Overlap: no two pending/approved requests may cover the same days.
+    overlap = db.scalar(
+        select(LeaveRequest.id).where(
+            LeaveRequest.company_id == company.id,
+            LeaveRequest.employee_id == emp.id,
+            LeaveRequest.status.in_(("pending", "approved")),
+            LeaveRequest.start_date <= payload.end_date,
+            LeaveRequest.end_date >= payload.start_date,
+        )
+    )
+    if overlap is not None:
+        raise HTTPException(
+            status_code=409, detail="You already have a leave request overlapping these dates"
+        )
+
     days = (payload.end_date.date() - payload.start_date.date()).days + 1
     bal = _get_or_create_balance(db, company.id, emp.id, lt, payload.start_date.year)
     available = bal.entitled_days - bal.used_days - bal.pending_days
@@ -263,6 +278,33 @@ def submit_request(
     )
     bal.pending_days += days
     db.add(req)
+    db.flush()
+    # Notify approvers (HR + managers in this company, plus the direct
+    # manager) that a request is awaiting review.
+    notify_ids: set[str] = set()
+    approvers = db.scalars(
+        select(User).where(
+            User.company_id == company.id,
+            User.is_active.is_(True),
+            User.role.in_(tuple(APPROVER_ROLES)),
+        )
+    ).all()
+    notify_ids.update(a.id for a in approvers)
+    if emp.manager_id:
+        manager_emp = db.get(Employee, emp.manager_id)
+        if manager_emp is not None and manager_emp.user_id:
+            notify_ids.add(manager_emp.user_id)
+    notify_ids.discard(user.id)
+    for uid in notify_ids:
+        db.add(
+            Notification(
+                company_id=company.id,
+                user_id=uid,
+                title="Leave request awaiting review",
+                message=f"{emp.first_name} {emp.last_name} requested {days} day(s) of {lt.name}.",
+                link="/leave",
+            )
+        )
     record_audit(
         db,
         actor_id=user.id,
@@ -280,6 +322,27 @@ def submit_request(
     }
 
 
+def _assert_can_review(db: Session, company_id: str, user: User, req: LeaveRequest) -> None:
+    """HR approves anyone; managers only their direct reports."""
+    if user.role != "manager":
+        return
+    mgr_emp = db.scalar(
+        select(Employee).where(
+            Employee.company_id == company_id, Employee.user_id == user.id
+        )
+    )
+    requester = db.get(Employee, req.employee_id)
+    if (
+        mgr_emp is None
+        or requester is None
+        or requester.manager_id != mgr_emp.id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Managers can only review leave for their direct reports",
+        )
+
+
 @router.post("/requests/{request_id}/approve", dependencies=[Depends(require_csrf)])
 def approve_request(
     request_id: str,
@@ -289,6 +352,7 @@ def approve_request(
     company = enforce_tenant(user, db, roles=APPROVER_ROLES)
     req = db.get(LeaveRequest, request_id)
     same_company(req, company.id, "LeaveRequest")
+    _assert_can_review(db, company.id, user, req)
     if req.status != "pending":
         raise HTTPException(status_code=400, detail="Only pending requests can be approved")
 
@@ -334,6 +398,7 @@ def reject_request(
     company = enforce_tenant(user, db, roles=APPROVER_ROLES)
     req = db.get(LeaveRequest, request_id)
     same_company(req, company.id, "LeaveRequest")
+    _assert_can_review(db, company.id, user, req)
     if req.status != "pending":
         raise HTTPException(status_code=400, detail="Only pending requests can be rejected")
 
@@ -386,6 +451,8 @@ def cancel_request(
             raise HTTPException(
                 status_code=403, detail="You can only cancel your own leave requests"
             )
+    elif user.role == "manager":
+        _assert_can_review(db, company.id, user, req)
     if req.status != "pending":
         raise HTTPException(status_code=400, detail="Only pending requests can be cancelled")
 

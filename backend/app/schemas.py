@@ -218,6 +218,7 @@ class TemplateSummaryOut(APIModel):
 
 class TemplateOut(TemplateSummaryOut):
     structure: dict[str, Any] = Field(default_factory=dict)
+    letterhead_id: str | None = None
 
 
 class TemplateCreateIn(APIModel):
@@ -270,8 +271,20 @@ class DocumentSummaryOut(APIModel):
     version_count: int = 0
     letterhead_id: str | None = None
     use_letterhead: bool = True
+    # "document" for authored DocsDrafter documents, "file" for repository
+    # uploads surfaced through the unified employee-documents endpoint.
+    kind: str = "document"
     created_at: datetime
     updated_at: datetime
+
+
+class DepartmentSummaryOut(APIModel):
+    id: str
+    name: str
+    code: str
+    description: str = ""
+    manager_id: str | None = None
+    employee_count: int = 0
 
 
 class CompanyOverviewOut(APIModel):
@@ -280,6 +293,7 @@ class CompanyOverviewOut(APIModel):
     open_jobs: int
     document_count: int
     recent_documents: list[DocumentSummaryOut] = Field(default_factory=list)
+    departments: list[DepartmentSummaryOut] = Field(default_factory=list)
 
 
 class DocumentOut(DocumentSummaryOut):
