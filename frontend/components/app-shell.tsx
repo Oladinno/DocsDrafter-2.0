@@ -123,6 +123,10 @@ export function AppShell({
       router.replace("/suspended");
     }
     if (user.role === "employee") {
+      if (pathname === "/onboarding" || pathname?.startsWith("/onboarding/")) {
+        router.replace("/portal/onboarding");
+        return;
+      }
       const hrOnlyPrefixes = [
         "/dashboard",
         "/employees",
@@ -172,7 +176,7 @@ export function AppShell({
                 { href: "/portal", label: "Home", icon: LayoutDashboard },
                 { href: "/profile", label: "Profile", icon: UserIcon },
                 { href: "/leave", label: "Leave", icon: Calendar },
-                { href: "/onboarding", label: "Onboarding", icon: ClipboardCheck },
+                { href: "/portal/onboarding", label: "Onboarding", icon: ClipboardCheck },
                 { href: "/repository", label: "Documents", icon: FolderOpen },
               ],
             },

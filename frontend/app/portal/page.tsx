@@ -23,6 +23,9 @@ interface EssDashboard {
   onboarding: {
     id: string;
     status: string;
+    completion_percentage: number;
+    total_tasks: number;
+    completed_tasks: number;
     tasks: { id: string; title: string; status: string }[];
   } | null;
   leave_balances: {
@@ -102,9 +105,11 @@ function PortalHome() {
 
   const employee = data?.employee;
   const onboarding = data?.onboarding;
-  const onboardingTotal = onboarding?.tasks.length ?? 0;
+  const onboardingTotal = onboarding?.total_tasks ?? onboarding?.tasks.length ?? 0;
   const onboardingDone =
-    onboarding?.tasks.filter((task) => task.status === "completed").length ?? 0;
+    onboarding?.completed_tasks ??
+    onboarding?.tasks.filter((task) => task.status === "approved" || task.status === "completed").length ??
+    0;
 
   return (
     <div className="space-y-6">
@@ -147,30 +152,46 @@ function PortalHome() {
             <Card className="space-y-3 p-5">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-lg font-medium text-ink">Onboarding</h2>
-                <Link href="/onboarding" className="text-xs font-medium text-brand hover:underline">
+                <Link href="/portal/onboarding" className="text-xs font-medium text-brand hover:underline">
                   Open checklist
                 </Link>
               </div>
               {onboarding ? (
                 <>
-                  <p className="text-[13px] text-muted">
-                    {onboardingDone} of {onboardingTotal} tasks done
-                  </p>
+                  <div className="flex items-center justify-between text-[13px] text-muted">
+                    <span>{onboardingDone} of {onboardingTotal} requirements approved</span>
+                    <strong className="text-ink">{onboarding.completion_percentage}%</strong>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-canvas">
+                    <div
+                      className="h-full rounded-full bg-brand"
+                      style={{ width: `${onboarding.completion_percentage}%` }}
+                    />
+                  </div>
                   <div className="divide-y divide-line rounded-lg border border-line">
-                    {onboarding.tasks.map((task) => (
-                      <div key={task.id} className="flex items-center justify-between p-3 text-sm">
-                        <span className="text-ink">{task.title}</span>
-                        <Badge
-                          className={
-                            task.status === "completed"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-canvas text-muted"
-                          }
-                        >
-                          {task.status}
-                        </Badge>
-                      </div>
-                    ))}
+                    {onboarding.tasks.map((task) => {
+                      const status = task.status === "completed" ? "approved" : task.status;
+                      return (
+                        <div key={task.id} className="flex items-center justify-between p-3 text-sm">
+                          <span className="text-ink">{task.title}</span>
+                          <Badge
+                            className={
+                              status === "approved"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : status === "rejected"
+                                  ? "bg-red-100 text-danger"
+                                  : status === "submitted"
+                                    ? "bg-sky-100 text-sky-800"
+                                    : status === "in_progress"
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-canvas text-muted"
+                            }
+                          >
+                            {status.replace("_", " ")}
+                          </Badge>
+                        </div>
+                      );
+                    })}
                   </div>
                 </>
               ) : (

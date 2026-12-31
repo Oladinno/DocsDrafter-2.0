@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -368,11 +368,11 @@ def _answer_onboarding(
             .order_by(OnboardingTask.created_at.asc())
         ).all()
     )
-    completed = sum(1 for task in tasks if task.status == "completed")
+    completed = sum(1 for task in tasks if task.status in {"approved", "completed"})
     total = len(tasks)
-    pct = int((completed / total) * 100) if total else 0
+    pct = int(round((completed / total) * 100)) if total else 0
     status_label = checklist.status.replace("_", " ").title()
-    pending = [task for task in tasks if task.status != "completed"]
+    pending = [task for task in tasks if task.status not in {"approved", "completed"}]
     answer = (
         f"{_full_name(emp)}'s onboarding is {status_label} at {pct}% "
         f"({completed}/{total} tasks completed)."
@@ -428,8 +428,11 @@ def _answer_contracts(
             .join(Employee, OnboardingChecklist.employee_id == Employee.id)
             .where(
                 OnboardingChecklist.company_id == company.id,
-                OnboardingTask.title.ilike("%contract%"),
-                OnboardingTask.status != "completed",
+                or_(
+                    OnboardingTask.title.ilike("%contract%"),
+                    OnboardingTask.title.ilike("%employment document%"),
+                ),
+                OnboardingTask.status.notin_(["approved", "completed"]),
                 OnboardingChecklist.status != "completed",
             )
             .order_by(Employee.first_name.asc())
