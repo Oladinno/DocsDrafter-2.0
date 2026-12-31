@@ -215,9 +215,26 @@ def update_task(
     if payload.status is not None:
         if payload.status not in {"pending", "in_progress", "completed"}:
             raise HTTPException(status_code=422, detail="Invalid task status")
+        # Employees cannot self-complete document/policy tasks: document tasks
+        # complete via upload (pending HR review), policy tasks via acknowledge.
+        if payload.status == "completed" and user.role not in HR_WRITE_ROLES:
+            if task.policy_assignment_id is not None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Acknowledge the handbook/policy to complete this task",
+                )
+            if task.requires_document and not (
+                task.document_file_id or payload.document_file_id
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Upload a document to complete this task",
+                )
         task.status = payload.status
         if payload.status == "completed":
             task.completed_at = utcnow()
+        elif payload.status in ("pending", "in_progress"):
+            task.completed_at = None
     if payload.document_file_id is not None:
         task.document_file_id = payload.document_file_id
     if payload.review_status is not None:
@@ -226,6 +243,13 @@ def update_task(
         if payload.review_status not in {"pending", "approved", "rejected"}:
             raise HTTPException(status_code=422, detail="Invalid review status")
         task.review_status = payload.review_status
+        if payload.review_status == "rejected":
+            # Send the task back to the employee for resubmission.
+            task.status = "in_progress"
+            task.completed_at = None
+        elif payload.review_status == "approved":
+            task.status = "completed"
+            task.completed_at = task.completed_at or utcnow()
     if payload.review_notes is not None and user.role in HR_WRITE_ROLES:
         task.review_notes = payload.review_notes
 
@@ -297,6 +321,11 @@ async def upload_task_document(
         )
     )
     task.document_file_id = rec.id
+    # Submission (incl. resubmission after rejection) awaits HR review.
+    task.status = "completed"
+    task.completed_at = utcnow()
+    task.review_status = "pending"
+    task.review_notes = ""
     record_audit(
         db,
         actor_id=user.id,

@@ -19,7 +19,9 @@ interface OnboardingTask {
   status: string;
   requires_document: boolean;
   review_status: string;
+  review_notes?: string;
   document_file_id?: string | null;
+  policy_assignment_id?: string | null;
 }
 
 interface OnboardingChecklist {
@@ -183,6 +185,8 @@ function OnboardingWorkspace() {
   const [defaultKind, setDefaultKind] = React.useState("policy");
   const [readingPolicy, setReadingPolicy] = React.useState<PolicyDetail | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [rejectingTaskId, setRejectingTaskId] = React.useState<string | null>(null);
+  const [rejectNote, setRejectNote] = React.useState("");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -245,6 +249,27 @@ function OnboardingWorkspace() {
     }
   }
 
+  async function reviewTask(taskId: string, reviewStatus: "approved" | "rejected") {
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPatch(`/api/onboarding/tasks/${taskId}`, {
+        review_status: reviewStatus,
+        review_notes: reviewStatus === "rejected" ? rejectNote.trim() : "",
+      });
+      setRejectingTaskId(null);
+      setRejectNote("");
+      setNotice(
+        reviewStatus === "approved"
+          ? "Document approved."
+          : "Document rejected — the employee can resubmit.",
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save review");
+    }
+  }
+
   async function toggleTask(taskId: string, nextStatus: string) {
     setError(null);
     setNotice(null);
@@ -276,10 +301,8 @@ function OnboardingWorkspace() {
         const body = await res.json().catch(() => ({ detail: "Upload failed" }));
         throw new Error(body.detail || "Upload failed");
       }
-      await apiPatch(`/api/onboarding/tasks/${taskId}`, {
-        status: "completed",
-      });
-      setNotice("Document uploaded and task marked completed.");
+      // Backend marks the task submitted + pending HR review on upload.
+      setNotice("Document uploaded — awaiting HR review.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload document");
@@ -530,27 +553,87 @@ function OnboardingWorkspace() {
               <div className="divide-y divide-line rounded-lg border border-line">
                 {c.tasks.map((t) => {
                   const hrOnly = t.assignee_role === "hr" && !isHr;
+                  const isPolicyTask = Boolean(t.policy_assignment_id);
+                  const isDocTask = t.requires_document;
+                  const awaitingReview =
+                    isDocTask && t.status === "completed" && t.review_status === "pending";
+                  const rejected =
+                    isDocTask && t.review_status === "rejected";
+                  const approved =
+                    isDocTask && t.review_status === "approved";
                   return (
                     <div
                       key={t.id}
                       className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
                     >
-                      <div>
-                        <div className="font-medium text-ink">{t.title}</div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-ink">
+                          <span>{t.title}</span>
+                          {awaitingReview ? (
+                            <Badge className="bg-amber-100 text-amber-800">Pending review</Badge>
+                          ) : null}
+                          {approved ? (
+                            <Badge className="bg-emerald-100 text-emerald-800">Approved</Badge>
+                          ) : null}
+                          {rejected ? (
+                            <Badge className="bg-red-100 text-danger">Rejected — resubmit</Badge>
+                          ) : null}
+                        </div>
                         <div className="text-xs text-muted">
                           {t.description} · Role: {t.assignee_role}
-                          {t.requires_document ? " · Document required" : ""}
+                          {isDocTask ? " · Document required" : ""}
+                          {isPolicyTask ? " · Acknowledge in Handbook & Policies below" : ""}
                         </div>
+                        {t.review_notes ? (
+                          <div className="mt-0.5 text-xs text-muted">
+                            HR note: {t.review_notes}
+                          </div>
+                        ) : null}
+                        {rejectingTaskId === t.id ? (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <input
+                              value={rejectNote}
+                              onChange={(e) => setRejectNote(e.target.value)}
+                              placeholder="Reason for rejection (shown to the employee)"
+                              className="focus-ring h-8 w-64 rounded-lg border border-line bg-white px-2.5 text-xs text-ink"
+                            />
+                            <Button size="compact" variant="primary" onClick={() => void reviewTask(t.id, "rejected")}>
+                              Confirm rejection
+                            </Button>
+                            <Button
+                              size="compact"
+                              variant="ghost"
+                              onClick={() => {
+                                setRejectingTaskId(null);
+                                setRejectNote("");
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : null}
                       </div>
-                      <div className="flex items-center gap-2">
-                        {t.requires_document ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isDocTask && t.document_file_id ? (
+                          <a
+                            href={`/api/repository/files/${t.document_file_id}/download`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-medium text-brand hover:underline"
+                          >
+                            View doc
+                          </a>
+                        ) : null}
+                        {isDocTask ? (
                           <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas">
                             <Upload size={12} />
                             {uploadingTaskId === t.id
                               ? "Uploading…"
-                              : t.document_file_id
-                                ? "Replace doc"
-                                : "Upload doc"}
+                              : rejected
+                                ? "Resubmit doc"
+                                : t.document_file_id
+                                  ? "Replace doc"
+                                  : "Upload doc"}
                             <input
                               type="file"
                               className="hidden"
@@ -559,20 +642,39 @@ function OnboardingWorkspace() {
                             />
                           </label>
                         ) : null}
-                        <Button
-                          size="compact"
-                          variant={t.status === "completed" ? "secondary" : "primary"}
-                          disabled={hrOnly}
-                          title={hrOnly ? "Assigned exclusively to HR" : undefined}
-                          onClick={() =>
-                            void toggleTask(
-                              t.id,
-                              t.status === "completed" ? "pending" : "completed",
-                            )
-                          }
-                        >
-                          {t.status}
-                        </Button>
+                        {isHr && isDocTask && t.status === "completed" && !approved ? (
+                          <>
+                            <Button size="compact" variant="primary" onClick={() => void reviewTask(t.id, "approved")}>
+                              Approve
+                            </Button>
+                            <Button
+                              size="compact"
+                              variant="secondary"
+                              onClick={() => {
+                                setRejectingTaskId(t.id);
+                                setRejectNote("");
+                              }}
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        ) : null}
+                        {!isDocTask && !isPolicyTask ? (
+                          <Button
+                            size="compact"
+                            variant={t.status === "completed" ? "secondary" : "primary"}
+                            disabled={hrOnly}
+                            title={hrOnly ? "Assigned exclusively to HR" : undefined}
+                            onClick={() =>
+                              void toggleTask(
+                                t.id,
+                                t.status === "completed" ? "pending" : "completed",
+                              )
+                            }
+                          >
+                            {t.status}
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
                   );
