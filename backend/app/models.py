@@ -922,6 +922,18 @@ class OnboardingTask(Base):
     document_file_id: Mapped[str | None] = mapped_column(
         ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True
     )
+    # employment_contracts | government_id | handbook | company_profile |
+    # workspace_tools | personal_profile | general
+    task_type: Mapped[str] = mapped_column(String(40), default="general", index=True)
+    employee_nin: Mapped[str | None] = mapped_column(String(11), nullable=True)
+    guarantor_nin: Mapped[str | None] = mapped_column(String(11), nullable=True)
+    profile_data: Mapped[str] = mapped_column(Text, default="{}")
+    acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    acknowledged_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     review_status: Mapped[str] = mapped_column(
         String(30), default="pending"
     )  # pending | approved | rejected
@@ -935,6 +947,40 @@ class OnboardingTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     checklist: Mapped[OnboardingChecklist] = relationship(back_populates="tasks")
+    files: Mapped[list[OnboardingTaskFile]] = relationship(
+        back_populates="task", cascade="all, delete-orphan"
+    )
+
+
+class OnboardingTaskFile(Base):
+    """One uploaded file for an onboarding task slot. Rows are append-only."""
+
+    __tablename__ = "onboarding_task_files"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("onboarding_tasks.id", ondelete="CASCADE"), index=True
+    )
+    company_id: Mapped[str] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    slot: Mapped[str] = mapped_column(String(60), index=True)
+    file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("uploaded_files.id", ondelete="SET NULL"), nullable=True
+    )
+    uploaded_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    acknowledged_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    task: Mapped[OnboardingTask] = relationship(back_populates="files")
+    file: Mapped[UploadedFile | None] = relationship(foreign_keys=[file_id])
 
 
 class EmployeeInvitation(Base):

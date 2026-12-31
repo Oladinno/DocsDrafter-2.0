@@ -21,7 +21,7 @@ const NAV_ITEMS = [
   { href: "/portal", label: "Home", icon: LayoutDashboard },
   { href: "/profile", label: "Profile", icon: UserIcon },
   { href: "/leave", label: "Leave", icon: Calendar },
-  { href: "/onboarding", label: "Onboarding", icon: ClipboardCheck },
+  { href: "/portal/onboarding", label: "Onboarding", icon: ClipboardCheck },
   { href: "/repository", label: "Documents", icon: FolderOpen },
 ];
 
