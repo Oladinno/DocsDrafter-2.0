@@ -38,6 +38,12 @@ export default function Home() {
               Careers
             </Link>
             <Link
+              href="/portal/login"
+              className="text-sm font-medium text-muted hover:text-ink transition-colors px-3 py-1.5"
+            >
+              Staff Portal
+            </Link>
+            <Link
               href="/login"
               className="text-sm font-medium text-muted hover:text-ink transition-colors px-3 py-1.5"
             >
@@ -161,6 +167,9 @@ export default function Home() {
           <div className="flex gap-4">
             <Link href="/careers" className="hover:text-ink transition-colors">
               Careers
+            </Link>
+            <Link href="/portal/login" className="hover:text-ink transition-colors">
+              Staff Portal
             </Link>
             <Link href="/login" className="hover:text-ink transition-colors">
               Sign In
