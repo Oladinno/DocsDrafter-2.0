@@ -646,18 +646,30 @@ function OnboardingWorkspace() {
                         ) : null}
                         {(t.slots ?? []).length > 0 ? (
                           <div className="mt-2 flex flex-wrap gap-2 text-[11.5px]">
-                            {(t.slots ?? []).map((s) => (
-                              <span
-                                key={s.key}
-                                className={
-                                  s.uploaded
-                                    ? "rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800"
-                                    : "rounded border border-line bg-canvas px-2 py-0.5 text-muted"
-                                }
-                              >
-                                {s.label}: {s.uploaded ? "uploaded" : "missing"}
-                              </span>
-                            ))}
+                            {(t.slots ?? []).map((s) =>
+                              s.uploaded && s.file_id ? (
+                                <a
+                                  key={s.key}
+                                  href={`/api/repository/files/${s.file_id}/download?inline=true`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800 underline-offset-2 hover:underline"
+                                >
+                                  {s.label}: uploaded (view)
+                                </a>
+                              ) : (
+                                <span
+                                  key={s.key}
+                                  className={
+                                    s.uploaded
+                                      ? "rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800"
+                                      : "rounded border border-line bg-canvas px-2 py-0.5 text-muted"
+                                  }
+                                >
+                                  {s.label}: {s.uploaded ? "uploaded" : "missing"}
+                                </span>
+                              )
+                            )}
                           </div>
                         ) : null}
                         {t.task_type === "government_id" && (t.employee_nin || t.guarantor_nin) ? (
@@ -942,13 +954,18 @@ function OnboardingWorkspace() {
           <div className="space-y-4">
             <div className="max-h-[55vh] overflow-y-auto pr-1">
               {readingPolicy.file ? (
-                <div className="space-y-2 text-sm">
+                <div className="space-y-3 text-sm">
                   <p className="text-muted">
                     This handbook/policy is an uploaded file: {readingPolicy.file.title}
                   </p>
+                  <iframe
+                    src={`${readingPolicy.file.download_path}?inline=true`}
+                    title={readingPolicy.file.title}
+                    className="h-[42vh] w-full rounded-lg border border-line bg-canvas"
+                  />
                   <a
                     href={readingPolicy.file.download_path}
-                    className="font-medium text-brand hover:underline"
+                    className="inline-block font-medium text-brand hover:underline"
                     target="_blank"
                     rel="noreferrer"
                   >

@@ -249,7 +249,7 @@ function PortalHome() {
           <Card className="space-y-3 p-5">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-medium text-ink">Handbook &amp; Policies</h2>
-              <Link href="/onboarding" className="text-xs font-medium text-brand hover:underline">
+              <Link href="/portal/onboarding" className="text-xs font-medium text-brand hover:underline">
                 Open onboarding
               </Link>
             </div>
@@ -266,7 +266,11 @@ function PortalHome() {
                 </p>
                 <div className="divide-y divide-line rounded-lg border border-line">
                   {pendingPolicies.slice(0, 5).map((p) => (
-                    <div key={p.id} className="flex items-center justify-between p-3 text-sm">
+                    <Link
+                      key={p.id}
+                      href="/portal/onboarding"
+                      className="flex items-center justify-between p-3 text-sm transition-colors hover:bg-canvas/60"
+                    >
                       <span className="text-ink">
                         {p.title}{" "}
                         <Badge className="bg-canvas text-muted">
@@ -274,7 +278,7 @@ function PortalHome() {
                         </Badge>
                       </span>
                       <Badge className="bg-amber-100 text-amber-800">{p.status}</Badge>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               </>

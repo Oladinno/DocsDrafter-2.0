@@ -118,11 +118,6 @@ class Settings(BaseSettings):
                 problems.append("SECRET_KEY must be set to a long random value (>= 32 chars)")
             if not self.cookie_secure:
                 problems.append("COOKIE_SECURE must be true")
-            if (
-                self.storage_backend == "uploadthing"
-                and self.uploadthing_acl != "private"
-            ):
-                problems.append("UPLOADTHING_ACL must be private")
             if self.dev_reset_url_enabled:
                 problems.append("DEV_RESET_URL_ENABLED must be false in production")
             if problems:

@@ -425,19 +425,32 @@ function PortalTask({
                   {slot.uploaded ? `Uploaded: ${slot.title ?? "file"}` : "Not uploaded yet"}
                 </div>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas">
-                <Upload size={12} />
-                {busy ? "Uploading…" : slot.uploaded ? "Replace" : "Upload"}
-                <input
-                  type="file"
-                  className="hidden"
-                  disabled={busy}
-                  onChange={(e) => {
-                    void upload(slot.key, e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+              <div className="flex items-center gap-2">
+                {slot.uploaded && slot.file_id ? (
+                  <a
+                    href={`/api/repository/files/${slot.file_id}/download?inline=true`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas"
+                  >
+                    <FileText size={12} />
+                    View
+                  </a>
+                ) : null}
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas">
+                  <Upload size={12} />
+                  {busy ? "Uploading…" : slot.uploaded ? "Replace" : "Upload"}
+                  <input
+                    type="file"
+                    className="hidden"
+                    disabled={busy}
+                    onChange={(e) => {
+                      void upload(slot.key, e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
             </div>
           ))}
 
@@ -524,7 +537,7 @@ function PortalTask({
                 {task.files.map((f) => (
                   <a
                     key={f.id}
-                    href={f.file_id ? `/api/repository/files/${f.file_id}/download` : "#"}
+                    href={f.file_id ? `/api/repository/files/${f.file_id}/download?inline=true` : "#"}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas"

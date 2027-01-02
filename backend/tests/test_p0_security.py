@@ -212,16 +212,17 @@ def test_production_config_hardening() -> None:
             cookie_secure=False,
             storage_backend="local",
         )
-    with pytest.raises(ValidationError):
-        Settings(
-            environment="production",
-            secret_key="x" * 40,
-            cookie_secure=True,
-            storage_backend="uploadthing",
-            uploadthing_acl="public-read",
-            uploadthing_api_key="k",
-            uploadthing_app_id="a",
-        )
+    # UploadThing free-tier apps require public-read ACL
+    ok_ut = Settings(
+        environment="production",
+        secret_key="x" * 40,
+        cookie_secure=True,
+        storage_backend="uploadthing",
+        uploadthing_acl="public-read",
+        uploadthing_api_key="k",
+        uploadthing_app_id="a",
+    )
+    assert ok_ut.uploadthing_acl == "public-read"
     # Valid production config passes
     ok = Settings(
         environment="production",
