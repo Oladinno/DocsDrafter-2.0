@@ -26,6 +26,8 @@ export function Dialog({
 }) {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const headingRef = React.useRef<HTMLHeadingElement | null>(null);
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
 
   React.useEffect(() => {
     if (!open) return;
@@ -41,7 +43,7 @@ export function Dialog({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -70,7 +72,7 @@ export function Dialog({
       document.removeEventListener("keydown", onKey);
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -125,4 +127,4 @@ export function Dialog({
       </div>
     </div>
   );
-}
+}
