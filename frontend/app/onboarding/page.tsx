@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Plus, Trash2, Upload } from "lucide-react";
+import { BookOpen, CheckCircle2, ExternalLink, Plus, Trash2, Upload } from "lucide-react";
 import * as React from "react";
 
 import { AppShell, RequireAuth } from "@/components/app-shell";
@@ -653,20 +653,25 @@ function OnboardingWorkspace() {
                                   href={`/api/repository/files/${s.file_id}/download?inline=true`}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800 underline-offset-2 hover:underline"
+                                  title={`View ${s.label}`}
+                                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
                                 >
-                                  {s.label}: uploaded (view)
+                                  <CheckCircle2 size={12} className="text-emerald-600" />
+                                  <span>{s.label}</span>
+                                  <ExternalLink size={11} className="opacity-60" />
                                 </a>
                               ) : (
                                 <span
                                   key={s.key}
                                   className={
                                     s.uploaded
-                                      ? "rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800"
-                                      : "rounded border border-line bg-canvas px-2 py-0.5 text-muted"
+                                      ? "inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-800"
+                                      : "inline-flex items-center rounded-md border border-line bg-canvas px-2.5 py-1 text-xs text-muted"
                                   }
                                 >
-                                  {s.label}: {s.uploaded ? "uploaded" : "missing"}
+                                  {s.uploaded ? <CheckCircle2 size={12} className="text-emerald-600" /> : null}
+                                  <span>{s.label}</span>
+                                  {!s.uploaded ? <span className="ml-1 opacity-70">· missing</span> : null}
                                 </span>
                               )
                             )}
