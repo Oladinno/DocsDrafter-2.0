@@ -95,6 +95,10 @@ function PortalHome() {
 
   const pendingPolicies = policies.filter((p) => p.status === "assigned");
 
+  function downloadPolicy(p: PortalPolicy) {
+    window.open(`/api/onboarding/policies/${p.id}/pdf`, "_blank", "noreferrer");
+  }
+
   if (!data && !error) {
     return (
       <div className="flex justify-center py-12">
@@ -253,32 +257,52 @@ function PortalHome() {
                 Open onboarding
               </Link>
             </div>
-            {pendingPolicies.length === 0 ? (
+            {policies.length === 0 ? (
               <p className="text-sm text-muted">
-                {policies.length > 0
-                  ? "All assigned handbook/policies acknowledged. Thank you."
-                  : "No handbook or policies assigned to you yet."}
+                No handbook or policies assigned to you yet.
               </p>
             ) : (
               <>
                 <p className="text-[13px] text-muted">
-                  {pendingPolicies.length} pending acknowledgement
+                  {pendingPolicies.length > 0
+                    ? `${pendingPolicies.length} pending acknowledgement`
+                    : "All assigned handbook/policies acknowledged. Thank you."}
                 </p>
                 <div className="divide-y divide-line rounded-lg border border-line">
-                  {pendingPolicies.slice(0, 5).map((p) => (
-                    <Link
+                  {policies.slice(0, 6).map((p) => (
+                    <div
                       key={p.id}
-                      href="/portal/onboarding"
-                      className="flex items-center justify-between p-3 text-sm transition-colors hover:bg-canvas/60"
+                      className="flex items-center justify-between gap-2 p-3 text-sm"
                     >
-                      <span className="text-ink">
+                      <Link
+                        href="/portal/onboarding"
+                        className="min-w-0 flex-1 truncate text-ink hover:underline"
+                      >
                         {p.title}{" "}
                         <Badge className="bg-canvas text-muted">
                           {p.kind === "handbook" ? "Handbook" : "Policy"}
                         </Badge>
-                      </span>
-                      <Badge className="bg-amber-100 text-amber-800">{p.status}</Badge>
-                    </Link>
+                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          className={
+                            p.status === "acknowledged"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }
+                        >
+                          {p.status}
+                        </Badge>
+                        <Button
+                          type="button"
+                          size="compact"
+                          variant="secondary"
+                          onClick={() => void downloadPolicy(p)}
+                        >
+                          Download
+                        </Button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               </>

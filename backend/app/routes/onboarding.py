@@ -1701,6 +1701,55 @@ def update_policy_assignment(
     return _policy_out(assignment, emp)
 
 
+@router.get("/policies/{assignment_id}/pdf")
+def download_policy_pdf(
+    assignment_id: str,
+    session_pair: tuple[User, object] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> Response:
+    user, session = session_pair
+    company = enforce_tenant(user, db, roles=DIRECTORY_READ_ROLES, session=session)  # type: ignore[arg-type]
+    assignment = db.get(PolicyAssignment, assignment_id)
+    same_company(assignment, company.id, "Policy assignment")
+    _policy_access(db, user, assignment)
+
+    if assignment.uploaded_file_id:
+        return download_policy_file(
+            assignment_id=assignment_id,
+            inline=False,
+            session_pair=session_pair,
+            db=db,
+        )
+
+    text = ""
+    if assignment.template_id:
+        template = db.get(Template, assignment.template_id)
+        if template is not None:
+            try:
+                text = plain_text(parse_content(template.structure))
+            except ContentError:
+                text = ""
+
+    from html import escape
+    from app.services.export.pdf import render_pdf_from_html
+
+    paragraphs_html = "".join(
+        f"<p>{escape(line)}</p>" for line in text.splitlines() if line.strip()
+    ) or f"<p>{escape(assignment.title)}</p>"
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'>"
+        "<style>body{font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111;padding:36px;max-width:760px;margin:0 auto;}h1{font-size:20px;margin-bottom:16px;}p{margin:0 0 10px;font-size:13px;}</style>"
+        f"</head><body><h1>{escape(assignment.title)}</h1>{paragraphs_html}</body></html>"
+    )
+    pdf_bytes = render_pdf_from_html(html)
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in assignment.title).strip("_") or "policy"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}.pdf"'},
+    )
+
+
 @router.get("/policies/{assignment_id}/file")
 def download_policy_file(
     assignment_id: str,
