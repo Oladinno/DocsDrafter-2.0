@@ -116,6 +116,15 @@ interface PolicyDetail extends PolicyAssignment {
 }
 
 /** Flatten a ProseMirror-ish node tree to text. */
+interface InvitationItem {
+  id: string;
+  employee_id: string;
+  email: string;
+  status: string;
+  expires_at: string;
+  created_at: string;
+}
+
 function nodeText(node: unknown): string {
   if (!node || typeof node !== "object") return "";
   const n = node as { text?: string; content?: unknown[] };
@@ -186,6 +195,9 @@ function OnboardingWorkspace() {
   const isHr = role === "company_admin" || role === "hr_admin";
 
   const [checklists, setChecklists] = React.useState<OnboardingChecklist[]>([]);
+  const [checklistQuery, setChecklistQuery] = React.useState("");
+  const [checklistStatus, setChecklistStatus] = React.useState<"all" | "in_progress" | "completed">("all");
+  const [invitations, setInvitations] = React.useState<InvitationItem[]>([]);
   const [employees, setEmployees] = React.useState<EmployeeOption[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -234,16 +246,18 @@ function OnboardingWorkspace() {
       const pol = await apiGet<PolicyAssignment[]>("/api/onboarding/policies").catch(() => []);
       setPolicies(Array.isArray(pol) ? pol : []);
       if (isHr) {
-        const [tpls, defs, files] = await Promise.all([
+        const [tpls, defs, files, invs] = await Promise.all([
           apiGet<PolicyTemplateOption[]>("/api/templates").catch(() => []),
           apiGet<PolicyDefault[]>("/api/onboarding/policies/defaults").catch(() => []),
           apiGet<{ items?: HandbookFileOption[] }>(
             "/api/repository/files?category_slug=handbook&limit=50",
           ).catch(() => ({ items: [] })),
+          apiGet<InvitationItem[]>("/api/onboarding/invitations").catch(() => []),
         ]);
         setTemplates(Array.isArray(tpls) ? tpls : []);
         setPolicyDefaults(Array.isArray(defs) ? defs : []);
         setHandbookFiles(files?.items ?? []);
+        setInvitations(Array.isArray(invs) ? invs : []);
         setAssignTemplateId((prev) => prev || (Array.isArray(tpls) ? tpls[0]?.id ?? "" : ""));
         setDefaultTemplateId((prev) => prev || (Array.isArray(tpls) ? tpls[0]?.id ?? "" : ""));
         const empsRes = await apiGet<EmployeeOption[] | { items?: EmployeeOption[] }>("/api/employees").catch(
@@ -377,8 +391,21 @@ function OnboardingWorkspace() {
       });
       setInviteInfo({ email: email || employeeId, token: res.activation_token });
       setCopiedInvite(false);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create activation invite");
+    }
+  }
+
+  async function revokeInvite(invitationId: string) {
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPost(`/api/onboarding/invitations/${invitationId}/revoke`, {});
+      setNotice("Invitation revoked.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not revoke invitation");
     }
   }
 
@@ -595,6 +622,23 @@ function OnboardingWorkspace() {
     }
   }
 
+  const filteredChecklists = React.useMemo(() => {
+    const q = checklistQuery.trim().toLowerCase();
+    return checklists.filter((c) => {
+      if (checklistStatus !== "all" && c.status !== checklistStatus) return false;
+      if (!q) return true;
+      return (
+        (c.employee_name ?? "").toLowerCase().includes(q) ||
+        (c.employee_email ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [checklists, checklistQuery, checklistStatus]);
+
+  const pendingInvitations = React.useMemo(
+    () => invitations.filter((inv) => inv.status === "pending"),
+    [invitations],
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -622,6 +666,59 @@ function OnboardingWorkspace() {
         </p>
       ) : null}
 
+      {checklists.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <input
+            type="search"
+            value={checklistQuery}
+            onChange={(e) => setChecklistQuery(e.target.value)}
+            placeholder="Search by employee name or email..."
+            className="focus-ring h-9 w-full max-w-xs rounded-lg border border-line bg-white px-3 text-[13.5px] text-ink"
+          />
+          <div className="flex items-center gap-1.5">
+            {(["all", "in_progress", "completed"] as const).map((st) => (
+              <Button
+                key={st}
+                type="button"
+                size="compact"
+                variant={checklistStatus === st ? "primary" : "secondary"}
+                onClick={() => setChecklistStatus(st)}
+              >
+                {st === "all" ? "All" : st === "in_progress" ? "In Progress" : "Completed"}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {isHr && pendingInvitations.length > 0 ? (
+        <Card className="space-y-2 p-4">
+          <div className="text-xs font-medium uppercase tracking-wide text-muted">
+            Pending Activation Invitations ({pendingInvitations.length})
+          </div>
+          <div className="divide-y divide-line">
+            {pendingInvitations.map((inv) => (
+              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <div>
+                  <span className="font-medium text-ink">{inv.email}</span>
+                  <span className="ml-2 text-xs text-muted">
+                    expires {new Date(inv.expires_at).toLocaleDateString()}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="secondary"
+                  onClick={() => void revokeInvite(inv.id)}
+                >
+                  Revoke
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
       {loading ? (
         <div className="flex justify-center py-12">
           <Spinner />
@@ -638,9 +735,14 @@ function OnboardingWorkspace() {
             ) : undefined
           }
         />
+      ) : filteredChecklists.length === 0 ? (
+        <EmptyState
+          title="No matching checklists"
+          description="Try a different search term or status filter."
+        />
       ) : (
         <div className="space-y-4">
-          {checklists.map((c) => (
+          {filteredChecklists.map((c) => (
             <Card key={c.id} className="space-y-4 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>

@@ -900,6 +900,31 @@ def complete_onboarding(
     return {"id": checklist.id, "status": checklist.status, "employee_status": emp.employment_status if emp else None}
 
 
+@router.get("/invitations")
+def list_invitations(
+    session_pair: tuple[User, object] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    user, session = session_pair
+    company = enforce_tenant(user, db, roles=HR_WRITE_ROLES, session=session)  # type: ignore[arg-type]
+    rows = db.scalars(
+        select(EmployeeInvitation)
+        .where(EmployeeInvitation.company_id == company.id)
+        .order_by(EmployeeInvitation.created_at.desc())
+    ).all()
+    return [
+        {
+            "id": inv.id,
+            "employee_id": inv.employee_id,
+            "email": inv.email,
+            "status": inv.status,
+            "expires_at": inv.expires_at,
+            "created_at": inv.created_at,
+        }
+        for inv in rows
+    ]
+
+
 @router.post("/invitations", status_code=201, dependencies=[Depends(require_csrf)])
 def create_invitation(
     payload: _InviteInFull,
