@@ -1036,6 +1036,7 @@ class _AssignPolicyIn(BaseModel):
     template_id: str | None = None
     uploaded_file_id: str | None = None
     kind: str = "policy"
+    field_values: dict[str, str] | None = None
 
 
 class _AssignDefaultsIn(BaseModel):
@@ -1382,6 +1383,35 @@ def assign_policy(
             OnboardingChecklist.employee_id == emp.id,
         )
     )
+    if template is not None and payload.field_values:
+        def _subst(node: Any) -> Any:
+            if isinstance(node, dict):
+                out_node = dict(node)
+                if isinstance(out_node.get("text"), str):
+                    txt = out_node["text"]
+                    for k, v in (payload.field_values or {}).items():
+                        txt = txt.replace("{{" + k + "}}", str(v))
+                    out_node["text"] = txt
+                if isinstance(out_node.get("content"), list):
+                    out_node["content"] = [_subst(c) for c in out_node["content"]]
+                return out_node
+            if isinstance(node, list):
+                return [_subst(c) for c in node]
+            return node
+
+        custom_tpl = Template(
+            company_id=company.id,
+            name=f"{template.name} ({emp.first_name} {emp.last_name})"[:120],
+            category=template.category,
+            description=template.description,
+            structure=_subst(template.structure or {}),
+            fields=[],
+            is_builtin=False,
+        )
+        db.add(custom_tpl)
+        db.flush()
+        template = custom_tpl
+
     # Idempotency (same source+version) handled inside _create_policy_assignment.
     assignment = _create_policy_assignment(
         db,

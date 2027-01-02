@@ -212,6 +212,12 @@ function OnboardingWorkspace() {
   const [defaultTemplateId, setDefaultTemplateId] = React.useState("");
   const [defaultKind, setDefaultKind] = React.useState("policy");
   const [readingPolicy, setReadingPolicy] = React.useState<PolicyDetail | null>(null);
+  const [fillTemplateModal, setFillTemplateModal] = React.useState<{
+    id: string;
+    name: string;
+    fields: Array<{ key: string; label: string; kind?: string; required?: boolean }>;
+  } | null>(null);
+  const [fieldValues, setFieldValues] = React.useState<Record<string, string>>({});
   const [editingPolicy, setEditingPolicy] = React.useState(false);
   const [editPolicyTitle, setEditPolicyTitle] = React.useState("");
   const [editPolicyText, setEditPolicyText] = React.useState("");
@@ -394,12 +400,59 @@ function OnboardingWorkspace() {
     setError(null);
     setNotice(null);
     try {
+      const tpl = await apiGet<{
+        id: string;
+        name: string;
+        fields?: Array<{ key: string; label: string; kind?: string; required?: boolean }>;
+      }>(`/api/templates/${assignTemplateId}`);
+      const fields = tpl.fields ?? [];
+      if (fields.length > 0) {
+        const emp = employees.find((e) => e.id === policyEmpId);
+        const initial: Record<string, string> = {};
+        for (const f of fields) {
+          if (f.key === "employee_name" && emp) {
+            initial[f.key] = `${emp.first_name} ${emp.last_name}`.trim();
+          } else if (f.key === "employee_email" && emp) {
+            initial[f.key] = emp.email ?? "";
+          } else {
+            initial[f.key] = "";
+          }
+        }
+        setFieldValues(initial);
+        setFillTemplateModal({ id: tpl.id, name: tpl.name, fields });
+        setBusy(false);
+        return;
+      }
       await apiPost("/api/onboarding/policies", {
         employee_id: policyEmpId,
         template_id: assignTemplateId,
         kind: assignKind,
       });
       setNotice("Policy assigned. The employee has been notified.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not assign policy");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitFilledPolicy(e: React.FormEvent) {
+    e.preventDefault();
+    if (!fillTemplateModal || !policyEmpId) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiPost("/api/onboarding/policies", {
+        employee_id: policyEmpId,
+        template_id: fillTemplateModal.id,
+        kind: assignKind,
+        field_values: fieldValues,
+      });
+      setFillTemplateModal(null);
+      setFieldValues({});
+      setNotice("Policy assigned with filled values. The employee has been notified.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not assign policy");
@@ -1061,6 +1114,42 @@ function OnboardingWorkspace() {
             )}
           </div>
           )
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(fillTemplateModal)}
+        onClose={() => setFillTemplateModal(null)}
+        title={`Fill template values — ${fillTemplateModal?.name ?? ""}`}
+        description="Complete the template fields before assigning this policy to the employee."
+        wide
+      >
+        {fillTemplateModal ? (
+          <form onSubmit={submitFilledPolicy} className="space-y-4">
+            <div className="grid max-h-[55vh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+              {fillTemplateModal.fields.map((f) => (
+                <Field key={f.key} label={f.label} hint={f.required ? "required" : "optional"}>
+                  <input
+                    type={f.kind === "date" ? "date" : "text"}
+                    required={Boolean(f.required)}
+                    value={fieldValues[f.key] ?? ""}
+                    onChange={(e) =>
+                      setFieldValues((prev) => ({ ...prev, [f.key]: e.target.value }))
+                    }
+                    className="focus-ring h-9 w-full rounded-lg border border-line bg-white px-3 text-[13.5px] text-ink"
+                  />
+                </Field>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line pt-3">
+              <Button type="button" variant="secondary" onClick={() => setFillTemplateModal(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Assigning…" : "Assign policy"}
+              </Button>
+            </div>
+          </form>
         ) : null}
       </Dialog>
 
