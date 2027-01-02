@@ -212,6 +212,10 @@ function OnboardingWorkspace() {
   const [defaultTemplateId, setDefaultTemplateId] = React.useState("");
   const [defaultKind, setDefaultKind] = React.useState("policy");
   const [readingPolicy, setReadingPolicy] = React.useState<PolicyDetail | null>(null);
+  const [editingPolicy, setEditingPolicy] = React.useState(false);
+  const [editPolicyTitle, setEditPolicyTitle] = React.useState("");
+  const [editPolicyText, setEditPolicyText] = React.useState("");
+  const [savingPolicy, setSavingPolicy] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
   const load = React.useCallback(async () => {
@@ -505,11 +509,36 @@ function OnboardingWorkspace() {
 
   async function openPolicy(id: string) {
     setError(null);
+    setEditingPolicy(false);
     try {
       const detail = await apiGet<PolicyDetail>(`/api/onboarding/policies/${id}`);
       setReadingPolicy(detail);
+      setEditPolicyTitle(detail.title);
+      setEditPolicyText(detail.plain_text ?? "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open policy");
+    }
+  }
+
+  async function savePolicyEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!readingPolicy || savingPolicy) return;
+    setSavingPolicy(true);
+    setError(null);
+    try {
+      await apiPatch(`/api/onboarding/policies/${readingPolicy.id}`, {
+        title: editPolicyTitle.trim() || readingPolicy.title,
+        plain_text: editPolicyText,
+      });
+      const updated = await apiGet<PolicyDetail>(`/api/onboarding/policies/${readingPolicy.id}`);
+      setReadingPolicy(updated);
+      setEditingPolicy(false);
+      setNotice("Policy updated for this employee.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update policy");
+    } finally {
+      setSavingPolicy(false);
     }
   }
 
@@ -956,6 +985,34 @@ function OnboardingWorkspace() {
         wide
       >
         {readingPolicy ? (
+          editingPolicy && isHr && !readingPolicy.file ? (
+            <form onSubmit={savePolicyEdit} className="space-y-4">
+              <Field label="Policy title">
+                <input
+                  value={editPolicyTitle}
+                  onChange={(e) => setEditPolicyTitle(e.target.value)}
+                  required
+                  className="focus-ring h-9 w-full rounded-lg border border-line bg-white px-3 text-[13.5px] text-ink"
+                />
+              </Field>
+              <Field label="Policy content">
+                <textarea
+                  value={editPolicyText}
+                  onChange={(e) => setEditPolicyText(e.target.value)}
+                  rows={12}
+                  className="focus-ring w-full rounded-lg border border-line bg-white p-3 text-sm text-ink"
+                />
+              </Field>
+              <div className="flex justify-end gap-2 border-t border-line pt-3">
+                <Button type="button" variant="ghost" onClick={() => setEditingPolicy(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingPolicy}>
+                  {savingPolicy ? "Saving…" : "Save for employee"}
+                </Button>
+              </div>
+            </form>
+          ) : (
           <div className="space-y-4">
             <div className="max-h-[55vh] overflow-y-auto pr-1">
               {readingPolicy.file ? (
@@ -991,13 +1048,19 @@ function OnboardingWorkspace() {
                 </Button>
               </div>
             ) : (
-              <div className="flex justify-end border-t border-line pt-3">
+              <div className="flex justify-end gap-2 border-t border-line pt-3">
+                {isHr && !readingPolicy.file ? (
+                  <Button variant="primary" type="button" onClick={() => setEditingPolicy(true)}>
+                    Edit for employee
+                  </Button>
+                ) : null}
                 <Button variant="secondary" type="button" onClick={() => setReadingPolicy(null)}>
                   Close
                 </Button>
               </div>
             )}
           </div>
+          )
         ) : null}
       </Dialog>
 

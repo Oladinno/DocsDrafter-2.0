@@ -1653,6 +1653,54 @@ def get_policy(
     return out
 
 
+@router.patch("/policies/{assignment_id}", dependencies=[Depends(require_csrf)])
+def update_policy_assignment(
+    assignment_id: str,
+    payload: dict[str, Any],
+    session_pair: tuple[User, object] = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user, session = session_pair
+    company = enforce_tenant(user, db, roles=HR_WRITE_ROLES, session=session)  # type: ignore[arg-type]
+    assignment = db.get(PolicyAssignment, assignment_id)
+    same_company(assignment, company.id, "Policy assignment")
+    emp = db.get(Employee, assignment.employee_id)
+    if emp is None:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    if isinstance(payload.get("title"), str) and payload["title"].strip():
+        assignment.title = payload["title"].strip()[:200]
+
+    if isinstance(payload.get("plain_text"), str):
+        paragraphs = [
+            {
+                "type": "paragraph",
+                "content": [{"type": "text", "text": line}],
+            }
+            for line in payload["plain_text"].splitlines()
+            if line.strip()
+        ]
+        if not paragraphs:
+            paragraphs = [{"type": "paragraph", "content": []}]
+        custom_tpl = Template(
+            company_id=company.id,
+            name=f"{assignment.title} ({emp.first_name} {emp.last_name})"[:120],
+            category="Custom",
+            description="Employee-specific policy override",
+            structure={"type": "doc", "content": paragraphs},
+            fields=[],
+            is_builtin=False,
+        )
+        db.add(custom_tpl)
+        db.flush()
+        assignment.template_id = custom_tpl.id
+        assignment.template_version = custom_tpl.version
+
+    db.commit()
+    db.refresh(assignment)
+    return _policy_out(assignment, emp)
+
+
 @router.get("/policies/{assignment_id}/file")
 def download_policy_file(
     assignment_id: str,
